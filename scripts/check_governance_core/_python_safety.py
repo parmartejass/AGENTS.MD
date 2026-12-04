@@ -2,122 +2,79 @@ from __future__ import annotations
 
 import ast
 import tokenize
-from dataclasses import dataclass
 from pathlib import Path
 
 from scripts.check_governance_core._documents import DocumentStore
 from scripts.check_governance_core._inventory import RepositoryInventory
 
 
-@dataclass(frozen=True)
-class SafetyIssue:
-    path: Path
-    line: int
-    column: int
-    severity: str
-    rule: str
-    message: str
-
-    def format(self, root: Path) -> str:
-        try:
-            path = self.path.resolve().relative_to(root.resolve()).as_posix()
-        except ValueError:
-            path = str(self.path)
-        return f"{path}:{self.line}:{self.column} {self.rule} {self.message}"
+_TIMED_CALLS = {"run", "call", "check_call", "check_output"}
+# One issue: (path, line, column, severity, rule, message).
+Issue = tuple[Path, int, int, str, str, str]
 
 
-def _subprocess_aliases(imports: tuple[ast.Import | ast.ImportFrom, ...]) -> tuple[set[str], dict[str, str]]:
-    modules = {"subprocess"}
-    functions: dict[str, str] = {}
-    for node in imports:
-        if isinstance(node, ast.Import):
-            for alias in node.names:
-                if alias.name == "subprocess":
-                    modules.add(alias.asname or alias.name)
-        elif node.module == "subprocess":
-            for alias in node.names:
-                if alias.name in {"run", "call", "check_call", "check_output", "Popen"}:
-                    functions[alias.asname or alias.name] = alias.name
-    return modules, functions
+def _literalish(value: ast.expr | None) -> bool:
+    return (value is None or isinstance(value, ast.Constant)
+            or isinstance(value, ast.Tuple) and all(_literalish(item) for item in value.elts)
+            or isinstance(value, (ast.List, ast.Set)) and not value.elts
+            or isinstance(value, ast.Dict) and not value.keys
+            or isinstance(value, ast.Call) and isinstance(value.func, ast.Name) and value.func.id == "set"
+            and not value.args and not value.keywords)
+
+
+def _file_open(node: ast.Call) -> bool:
+    if isinstance(node.func, ast.Name):
+        return node.func.id == "open"
+    return isinstance(node.func, ast.Attribute) and node.func.attr == "open" and (
+        any(keyword.arg in {"encoding", "newline", "errors", "buffering"} for keyword in node.keywords)
+        or bool(node.args and isinstance(node.args[0], ast.Constant) and isinstance(node.args[0].value, str)))
 
 
 class _Visitor(ast.NodeVisitor):
-    def __init__(
-        self,
-        path: Path,
-        modules: set[str],
-        functions: dict[str, str],
-    ) -> None:
+    def __init__(self, path: Path, imports: tuple[ast.Import | ast.ImportFrom, ...]) -> None:
         self.path = path
-        self.modules = modules
-        self.functions = functions
-        self.issues: list[SafetyIssue] = []
+        self.modules = {"subprocess"} | {alias.asname or alias.name for node in imports if isinstance(node, ast.Import)
+                                         for alias in node.names if alias.name == "subprocess"}
+        self.functions = {alias.asname or alias.name: alias.name for node in imports
+                          if isinstance(node, ast.ImportFrom) and node.module == "subprocess"
+                          for alias in node.names if alias.name in _TIMED_CALLS | {"Popen"}}
+        self.issues: list[Issue] = []
         self.context_calls: set[int] = set()
 
     def _add(self, node: ast.AST, severity: str, rule: str, message: str) -> None:
-        self.issues.append(
-            SafetyIssue(
-                self.path,
-                int(getattr(node, "lineno", 1)),
-                int(getattr(node, "col_offset", 0)) + 1,
-                severity,
-                rule,
-                message,
-            )
-        )
+        self.issues.append((self.path, int(getattr(node, "lineno", 1)), int(getattr(node, "col_offset", 0)) + 1,
+                            severity, rule, message))
 
-    def visit_With(self, node: ast.With) -> None:  # noqa: N802
+    def visit_With(self, node: ast.With | ast.AsyncWith) -> None:  # noqa: N802
         for item in node.items:
             self.context_calls.update(id(value) for value in ast.walk(item.context_expr) if isinstance(value, ast.Call))
         self.generic_visit(node)
 
-    def visit_AsyncWith(self, node: ast.AsyncWith) -> None:  # noqa: N802
-        for item in node.items:
-            self.context_calls.update(id(value) for value in ast.walk(item.context_expr) if isinstance(value, ast.Call))
-        self.generic_visit(node)
+    visit_AsyncWith = visit_With  # noqa: N815
 
     def visit_ExceptHandler(self, node: ast.ExceptHandler) -> None:  # noqa: N802
         if node.type is None:
-            self._add(node, "ERROR", "BARE_EXCEPT", "Bare except hides failures.")
-            return
+            return self._add(node, "ERROR", "BARE_EXCEPT", "Bare except hides failures.")
         if isinstance(node.type, ast.Name) and node.type.id in {"Exception", "BaseException"}:
-            meaningful = [
-                value
-                for value in node.body
-                if not (
-                    isinstance(value, ast.Expr)
-                    and isinstance(value.value, ast.Constant)
-                    and isinstance(value.value.value, str)
-                )
-            ]
-            silent = not meaningful or (
-                len(meaningful) == 1
-                and (
-                    isinstance(meaningful[0], (ast.Pass, ast.Continue, ast.Break))
-                    or (
-                        isinstance(meaningful[0], ast.Expr)
-                        and isinstance(meaningful[0].value, ast.Constant)
-                        and meaningful[0].value.value is Ellipsis
-                    )
-                )
-            )
-            if silent:
-                self._add(node, "ERROR", "SILENT_EXCEPT", f"except {node.type.id} must not be silent.")
-                return
-            if len(meaningful) == 1 and isinstance(meaningful[0], ast.Return) and _literalish(meaningful[0].value):
-                self._add(node, "WARN", "EXCEPT_RETURN_LITERAL", "Broad exception returns only a literal sentinel.")
-                return
+            body = [value for value in node.body if not (isinstance(value, ast.Expr) and isinstance(value.value, ast.Constant)
+                                                         and isinstance(value.value.value, str))]
+            if not body or len(body) == 1 and (isinstance(body[0], (ast.Pass, ast.Continue, ast.Break)) or (
+                    isinstance(body[0], ast.Expr) and isinstance(body[0].value, ast.Constant) and body[0].value.value is Ellipsis)):
+                return self._add(node, "ERROR", "SILENT_EXCEPT", f"except {node.type.id} must not be silent.")
+            if len(body) == 1 and isinstance(body[0], ast.Return) and _literalish(body[0].value):
+                return self._add(node, "WARN", "EXCEPT_RETURN_LITERAL", "Broad exception returns only a literal sentinel.")
         self.generic_visit(node)
 
     def visit_Call(self, node: ast.Call) -> None:  # noqa: N802
         if isinstance(node.func, ast.Name) and node.func.id == "print":
             self._add(node, "ERROR", "PRINT_CALL", "Use module-level logging; print() is prohibited.")
-        subprocess_call = self._subprocess_call(node)
-        if subprocess_call in {"run", "call", "check_call", "check_output"} and not any(
-            keyword.arg == "timeout" for keyword in node.keywords
-        ):
-            self._add(node, "ERROR", "SUBPROCESS_TIMEOUT", f"subprocess.{subprocess_call}() requires timeout=.")
-        elif subprocess_call == "Popen":
+        if isinstance(node.func, ast.Attribute) and isinstance(node.func.value, ast.Name) and node.func.value.id in self.modules:
+            call: str | None = node.func.attr
+        else:
+            call = self.functions.get(node.func.id) if isinstance(node.func, ast.Name) else None
+        if call in _TIMED_CALLS and not any(keyword.arg == "timeout" for keyword in node.keywords):
+            self._add(node, "ERROR", "SUBPROCESS_TIMEOUT", f"subprocess.{call}() requires timeout=.")
+        elif call == "Popen":
             self._add(node, "WARN", "SUBPROCESS_POPEN", "Popen requires direct lifecycle review.")
         if id(node) not in self.context_calls:
             if _file_open(node):
@@ -126,81 +83,40 @@ class _Visitor(ast.NodeVisitor):
                 self._add(node, "WARN", "NON_ATOMIC_WRITE", "Path write is not atomic.")
         self.generic_visit(node)
 
-    def _subprocess_call(self, node: ast.Call) -> str | None:
-        if isinstance(node.func, ast.Attribute) and isinstance(node.func.value, ast.Name) and node.func.value.id in self.modules:
-            return node.func.attr
-        if isinstance(node.func, ast.Name):
-            return self.functions.get(node.func.id)
-        return None
 
-
-def _literalish(value: ast.expr | None) -> bool:
-    return value is None or isinstance(value, ast.Constant) or (
-        isinstance(value, ast.Tuple) and all(_literalish(item) for item in value.elts)
-    ) or (
-        isinstance(value, (ast.List, ast.Set)) and not value.elts
-    ) or (
-        isinstance(value, ast.Dict) and not value.keys
-    ) or (
-        isinstance(value, ast.Call)
-        and isinstance(value.func, ast.Name)
-        and value.func.id == "set"
-        and not value.args
-        and not value.keywords
-    )
-
-
-def _file_open(node: ast.Call) -> bool:
-    if isinstance(node.func, ast.Name) and node.func.id == "open":
-        return True
-    if not isinstance(node.func, ast.Attribute) or node.func.attr != "open":
-        return False
-    if any(
-        keyword.arg in {"encoding", "newline", "errors", "buffering"}
-        for keyword in node.keywords
-    ):
-        return True
-    return bool(
-        node.args
-        and isinstance(node.args[0], ast.Constant)
-        and isinstance(node.args[0].value, str)
-    )
-
-
-def _scan(path: Path, store: DocumentStore) -> list[SafetyIssue]:
-    # tokenize.open keeps the source-encoding contract (PEP 263 cookie, BOM); the run store
-    # shares the parsed tree with the folder-architecture witnesses when the decoded text matches.
+def _scan(path: Path, store: DocumentStore) -> list[Issue]:
+    # tokenize.open keeps the PEP 263 encoding contract; the store shares the parsed tree with the folder check.
     try:
         with tokenize.open(path) as handle:
-            text = handle.read()
-        module, syntax_error = store.python_module(path, text)
+            module, syntax_error = store.python_module(path, handle.read())
     except (OSError, UnicodeDecodeError) as exc:
-        return [SafetyIssue(path, 1, 1, "ERROR", "READ_FAILED", str(exc))]
+        return [(path, 1, 1, "ERROR", "READ_FAILED", str(exc))]
     except SyntaxError as exc:  # an invalid encoding cookie fails while opening
-        syntax_error = exc
-    if syntax_error is not None:
-        return [SafetyIssue(path, syntax_error.lineno or 1, syntax_error.offset or 1, "ERROR", "SYNTAX_ERROR", syntax_error.msg)]
-    assert module is not None
-    modules, functions = _subprocess_aliases(module.imports)
-    visitor = _Visitor(path, modules, functions)
+        module, syntax_error = None, exc
+    if module is None:
+        error = syntax_error or SyntaxError("unparseable")
+        return [(path, error.lineno or 1, error.offset or 1, "ERROR", "SYNTAX_ERROR", error.msg)]
+    visitor = _Visitor(path, module.imports)
     visitor.visit(module.tree)
     return visitor.issues
 
 
-def check_python_safety(
-    root: Path,
-    inventory: RepositoryInventory,
-    store: DocumentStore,
-    *,
-    fail_on_warnings: bool,
-) -> tuple[list[str], list[str]]:
+def _format(issue: Issue, root: Path) -> str:
+    path, line, column, _severity, rule, message = issue
+    try:
+        shown = path.resolve().relative_to(root.resolve()).as_posix()
+    except ValueError:
+        shown = str(path)
+    return f"{shown}:{line}:{column} {rule} {message}"
+
+
+def check_python_safety(root: Path, inventory: RepositoryInventory, store: DocumentStore, *,
+                        fail_on_warnings: bool) -> tuple[list[str], list[str]]:
     files, inventory_error = inventory.python_files(root)
     if inventory_error:
         return [inventory_error], []
-    issues = [issue for path in files for issue in _scan(path, store)]
-    issues.sort(key=lambda issue: (issue.path.as_posix().casefold(), issue.line, issue.column, issue.rule))
-    errors = [issue.format(root) for issue in issues if issue.severity == "ERROR"]
-    warnings = [issue.format(root) for issue in issues if issue.severity == "WARN"]
-    if fail_on_warnings:
-        errors.extend(f"strict warning: {warning}" for warning in warnings)
-    return errors, warnings
+    issues = sorted((issue for path in files for issue in _scan(path, store)),
+                    key=lambda issue: (issue[0].as_posix().casefold(), issue[1], issue[2], issue[4]))
+    errors = [_format(issue, root) for issue in issues if issue[3] == "ERROR"]
+    warnings = [_format(issue, root) for issue in issues if issue[3] == "WARN"]
+    return errors + ([f"strict warning: {warning}" for warning in warnings] if fail_on_warnings else []), warnings

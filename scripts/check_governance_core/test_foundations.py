@@ -5,20 +5,15 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from scripts.check_governance_core._test_support import REPOSITORY_ROOT, install_foundations, live_foundations, write
+from scripts.check_governance_core._test_support import REPOSITORY_ROOT, install_foundations, live_foundations, manifest_text, write
 from scripts.check_governance_core import run_checks
-
-
-def _manifest(authority: str = "docs/agents/other.md") -> str:
-    source = Path(__file__).parent / "fixtures/manifest_valid.yaml"
-    return source.read_text(encoding="utf-8").replace("__AUTHORITY__", authority)
 
 
 def _fixture(root: Path) -> dict[str, str]:
     declared = install_foundations(root)
     write(root / "docs/agents/agents_index.md", "# Agents\n")
     write(root / "docs/agents/other.md", "# Other owner\n")
-    write(root / "agents-manifest.yaml", _manifest())
+    write(root / "agents-manifest.yaml", manifest_text())
     return declared
 
 
@@ -133,13 +128,9 @@ class FoundationContractTests(unittest.TestCase):
                 with self.subTest(role=role, location=location), tempfile.TemporaryDirectory() as temp:
                     root = Path(temp)
                     declared = _fixture(root)
-                    original = _manifest()
-                    old = "'docs/agents/other.md'"
-                    if location == "fallback":
-                        value = original.replace(old, repr(declared[role]), 1)
-                    else:
-                        index = original.rindex(old)
-                        value = original[:index] + original[index:].replace(old, repr(declared[role]), 1)
+                    role_path = declared[role]
+                    value = (manifest_text(fallback_authorities=[role_path]) if location == "fallback" else manifest_text(
+                        profiles={"sample": {"detect": {"keywords": ["sample"]}, "authorities": [role_path]}}))
                     write(root / "agents-manifest.yaml", value)
                     record = _records(root)["manifest"]
                     self.assertEqual("FAILED", record["status"], record)

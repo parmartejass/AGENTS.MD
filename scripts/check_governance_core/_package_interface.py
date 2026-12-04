@@ -13,12 +13,8 @@ _LAUNCHER = "__main__.py"
 _INTERNAL_MODULE_PREFIXES = ("_", "test")
 
 
-def _is_dunder(name: str) -> bool:
-    return len(name) > 4 and name.startswith("__") and name.endswith("__")
-
-
 def _is_private(name: str) -> bool:
-    return name.startswith("_") and not _is_dunder(name)
+    return name.startswith("_") and not (len(name) > 4 and name.endswith("__") and name.startswith("__"))
 
 
 def module_name_errors(path: Path, relative: str) -> list[str]:
@@ -31,15 +27,12 @@ def module_name_errors(path: Path, relative: str) -> list[str]:
 
 def parse_module(path: Path, relative: str, store: DocumentStore) -> tuple[PythonModule | None, list[str]]:
     text, read_error = store.read_text(path)
-    if read_error:
-        return None, [read_error]
-    assert text is not None
+    if text is None:
+        return None, [read_error or ""]
     module, syntax_error = store.python_module(path, text)
     if syntax_error is not None:
-        return None, [
-            f"Python module cannot be parsed for packaged-folder witnesses: "
-            f"{relative}:{syntax_error.lineno or 1}: {syntax_error.msg}"
-        ]
+        return None, [f"Python module cannot be parsed for packaged-folder witnesses: "
+                      f"{relative}:{syntax_error.lineno or 1}: {syntax_error.msg}"]
     return module, []
 
 
@@ -66,11 +59,8 @@ def _bound_public_names(tree: ast.Module) -> set[str]:
 def entry_errors(tree: ast.Module, relative: str) -> list[str]:
     """``__init__.py`` declares ``__all__`` once; every public binding is listed; every entry is bound."""
 
-    declarations = [
-        node for node in tree.body
-        if isinstance(node, ast.Assign) and len(node.targets) == 1
-        and isinstance(node.targets[0], ast.Name) and node.targets[0].id == "__all__"
-    ]
+    declarations = [node for node in tree.body if isinstance(node, ast.Assign) and len(node.targets) == 1
+                    and isinstance(node.targets[0], ast.Name) and node.targets[0].id == "__all__"]
     if len(declarations) != 1:
         return [f"Package entry must declare `__all__` exactly once at module level: {relative}"]
     value = declarations[0].value
@@ -79,15 +69,11 @@ def entry_errors(tree: ast.Module, relative: str) -> list[str]:
     ):
         return [f"Package entry `__all__` must be a list or tuple of non-empty string literals: {relative}"]
     declared = [item.value for item in value.elts if isinstance(item, ast.Constant)]
-    errors: list[str] = []
-    if len(set(declared)) != len(declared):
-        errors.append(f"Package entry `__all__` must not repeat a member: {relative}")
     bound = _bound_public_names(tree)
-    for name in sorted(set(declared) - bound):
-        errors.append(f"Package entry `__all__` names an unbound member {name!r}: {relative}")
-    for name in sorted(bound - set(declared)):
-        errors.append(f"Package entry binds public name {name!r} outside `__all__`; prefix it with `_` or declare it: {relative}")
-    return errors
+    errors = [f"Package entry `__all__` must not repeat a member: {relative}"] if len(set(declared)) != len(declared) else []
+    errors += [f"Package entry `__all__` names an unbound member {name!r}: {relative}" for name in sorted(set(declared) - bound)]
+    return errors + [f"Package entry binds public name {name!r} outside `__all__`; prefix it with `_` or declare it: {relative}"
+                     for name in sorted(bound - set(declared))]
 
 
 def _delegating_call(node: ast.stmt) -> ast.Call | None:
@@ -105,13 +91,10 @@ def _delegating_call(node: ast.stmt) -> ast.Call | None:
 
 
 def _is_main_guard(node: ast.stmt) -> bool:
-    return (
-        isinstance(node, ast.If) and not node.orelse
-        and isinstance(node.test, ast.Compare) and isinstance(node.test.left, ast.Name)
-        and node.test.left.id == "__name__" and len(node.test.ops) == 1 and isinstance(node.test.ops[0], ast.Eq)
-        and len(node.test.comparators) == 1 and isinstance(node.test.comparators[0], ast.Constant)
-        and node.test.comparators[0].value == "__main__"
-    )
+    return (isinstance(node, ast.If) and not node.orelse and isinstance(node.test, ast.Compare)
+            and isinstance(node.test.left, ast.Name) and node.test.left.id == "__name__"
+            and len(node.test.ops) == 1 and isinstance(node.test.ops[0], ast.Eq) and len(node.test.comparators) == 1
+            and isinstance(node.test.comparators[0], ast.Constant) and node.test.comparators[0].value == "__main__")
 
 
 def launcher_errors(tree: ast.Module, relative: str, package: str) -> list[str]:
@@ -133,17 +116,12 @@ def launcher_errors(tree: ast.Module, relative: str, package: str) -> list[str]:
             guards.append(node)
             continue
         return [error]
-    if len(guards) != 1 or len(guards[0].body) != 1:
-        return [error]
-    call = _delegating_call(guards[0].body[0])
-    if call is None or not isinstance(call.func, ast.Name) or call.func.id not in entry_members:
-        return [error]
-    return []
+    call = _delegating_call(guards[0].body[0]) if len(guards) == 1 and len(guards[0].body) == 1 else None
+    return [] if call is not None and isinstance(call.func, ast.Name) and call.func.id in entry_members else [error]
 
 
-def _imports(
-    import_nodes: tuple[ast.Import | ast.ImportFrom, ...], path: Path, bases: tuple[Path, ...],
-) -> list[tuple[int, Path, str, tuple[str, ...]]]:
+def _imports(import_nodes: tuple[ast.Import | ast.ImportFrom, ...], path: Path, bases: tuple[Path, ...]
+             ) -> list[tuple[int, Path, str, tuple[str, ...]]]:
     """Yield (line, import base directory, prefix dots, dotted segments) for every import statement."""
 
     found: list[tuple[int, Path, str, tuple[str, ...]]] = []
@@ -153,22 +131,17 @@ def _imports(
                 found.extend((node.lineno, base, "", tuple(alias.name.split("."))) for base in bases)
         else:
             module = tuple(node.module.split(".")) if node.module else ()
-            if node.level:
-                ancestors = (path.parent, *path.parent.parents)
-                if node.level - 1 >= len(ancestors):
-                    continue
-                level_bases: tuple[Path, ...] = (ancestors[node.level - 1],)
-            else:
-                level_bases = bases
-            for base in level_bases:
+            ancestors = (path.parent, *path.parent.parents)
+            if node.level > len(ancestors):
+                continue
+            for base in (ancestors[node.level - 1],) if node.level else bases:
                 found.append((node.lineno, base, "." * node.level, module))
                 found.extend((node.lineno, base, "." * node.level, module + (alias.name,)) for alias in node.names)
     return found
 
 
-def deep_import_errors(
-    module: PythonModule, path: Path, bases: tuple[Path, ...], relative: str, package_dirs: frozenset[Path],
-) -> list[str]:
+def deep_import_errors(module: PythonModule, path: Path, bases: tuple[Path, ...], relative: str,
+                       package_dirs: frozenset[Path]) -> list[str]:
     """A private module may be imported only by modules of its own package folder."""
 
     errors: list[str] = []
@@ -185,16 +158,9 @@ def deep_import_errors(
     return errors
 
 
-def interface_errors(
-    path: Path, root: Path, import_bases: tuple[Path, ...], relative: str, store: DocumentStore,
-    package_dirs: frozenset[Path],
-) -> list[str]:
-    """Run every AST witness that applies to one module below an enforced source root.
-
-    Absolute imports resolve against each declared root's parent, the directory
-    ``python -m <root>.<package>`` runs from; relative imports resolve from the module.
-    ``package_dirs`` holds every inventory folder whose native entry exists.
-    """
+def interface_errors(path: Path, root: Path, import_bases: tuple[Path, ...], relative: str, store: DocumentStore,
+                     package_dirs: frozenset[Path]) -> list[str]:
+    """Run every AST witness for one module; absolute imports resolve against each declared root's parent."""
 
     errors = module_name_errors(path, relative)
     module, parse_errors = parse_module(path, relative, store)

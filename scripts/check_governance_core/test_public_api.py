@@ -7,22 +7,13 @@ from pathlib import Path
 from unittest.mock import patch
 
 from scripts.check_governance_core import resolve_documents, run_checks
-from scripts.check_governance_core._test_support import REPOSITORY_ROOT, install_foundations, live_principles_section, write
-
-
-FIXTURE_ROOT = Path(__file__).resolve().parent / "fixtures"
+from scripts.check_governance_core._test_support import REPOSITORY_ROOT, install_foundations, live_principles_section, manifest_text, write
 
 
 def governance_fixture(root: Path, manifest: str) -> None:
     install_foundations(root)
     write(root / "docs/agents/agents_index.md", "# Agents Index\n")
     write(root / "agents-manifest.yaml", manifest)
-
-
-def valid_manifest(authority: str = "docs/agents/other.md") -> str:
-    return (FIXTURE_ROOT / "manifest_valid.yaml").read_text(encoding="utf-8").replace(
-        "__AUTHORITY__", authority
-    )
 
 
 class PublicApiContractTests(unittest.TestCase):
@@ -61,7 +52,7 @@ class PublicApiContractTests(unittest.TestCase):
         for name, value in cases.items():
             with self.subTest(name=name), tempfile.TemporaryDirectory() as temp:
                 root = Path(temp)
-                governance_fixture(root, valid_manifest())
+                governance_fixture(root, manifest_text())
                 agents = root / "AGENTS.md"
                 write(agents, agents.read_text(encoding="utf-8").replace(source, value))
                 request = {"repo_root": str(root), "governance_root": str(root)}
@@ -89,7 +80,7 @@ class PublicApiContractTests(unittest.TestCase):
         changed = re.sub(r"(?m)^MUST .+$", "MUST retain this synthetic structural witness.", changed)
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
-            governance_fixture(root, valid_manifest())
+            governance_fixture(root, manifest_text())
             agents = root / "AGENTS.md"
             write(agents, agents.read_text(encoding="utf-8").replace(source, changed))
             result = run_checks({"repo_root": str(root), "governance_root": str(root)})
@@ -167,29 +158,17 @@ class PublicApiContractTests(unittest.TestCase):
         )
         self.assertIn("manifest", result["failed"])
 
-    def test_invalid_yaml_is_explicit_failure_not_traceback(self) -> None:
-        with tempfile.TemporaryDirectory() as temp:
-            root = Path(temp)
-            governance_fixture(
-                root,
-                (FIXTURE_ROOT / "manifest_invalid_trailing.yaml").read_text(encoding="utf-8"),
-            )
-            write(root / "docs/agents/other.md", "owner\n")
-            result = run_checks({"repo_root": str(root), "governance_root": str(root)})
-            self.assertEqual("FAILED", result["status"])
-            self.assertTrue(any("invalid double-quoted scalar" in error for error in result["errors"]), result)
-
-    def test_invalid_yaml_colon_space_scalar_is_rejected(self) -> None:
-        with tempfile.TemporaryDirectory() as temp:
-            root = Path(temp)
-            governance_fixture(root, valid_manifest().replace(
-                "update_trigger: routes change",
-                "update_trigger: routes: change",
-            ))
-            write(root / "docs/agents/other.md", "owner\n")
-            result = run_checks({"repo_root": str(root), "governance_root": str(root)})
-            manifest = next(record for record in result["checks"] if record["id"] == "manifest")
-            self.assertEqual("FAILED", manifest["status"], manifest)
+    def test_invalid_manifest_syntax_is_explicit_failure_not_traceback(self) -> None:
+        for broken in (manifest_text().replace('"routes change"', '"routes change" trailing'),
+                       manifest_text().replace('"version": 3,', '"version": 3, "version": 3,')):
+            with self.subTest(broken=broken[:40]), tempfile.TemporaryDirectory() as temp:
+                root = Path(temp)
+                governance_fixture(root, broken)
+                write(root / "docs/agents/other.md", "owner\n")
+                result = run_checks({"repo_root": str(root), "governance_root": str(root)})
+                self.assertEqual("FAILED", result["status"])
+                self.assertTrue(any("agents-manifest.yaml: " in error and ("invalid JSON-subset YAML" in error or "duplicate" in error)
+                                    for error in result["errors"]), result)
 
     def test_document_resolution_rejects_invalid_root_types(self) -> None:
         for request in ({"repo_root": []}, {"governance_root": False}, {"repo_root": ""}):
@@ -198,14 +177,10 @@ class PublicApiContractTests(unittest.TestCase):
                 self.assertEqual("FAILED_VALIDATION", result["status"], result)
 
     def test_manifest_requires_string_metadata(self) -> None:
-        for mutation in (
-            ("description: >-\n  frozen success fixture", "description: {}"),
-            ("update_trigger: routes change", "update_trigger: []"),
-            ("- 'find the owner'", "- ''"),
-        ):
+        for mutation in ({"description": {}}, {"update_trigger": []}, {"semantic_queries": {"sample": [""]}}):
             with self.subTest(mutation=mutation), tempfile.TemporaryDirectory() as temp:
                 root = Path(temp)
-                governance_fixture(root, valid_manifest().replace(*mutation))
+                governance_fixture(root, manifest_text(**mutation))
                 write(root / "docs/agents/other.md", "owner\n")
                 result = run_checks({"repo_root": str(root), "governance_root": str(root)})
                 manifest = next(record for record in result["checks"] if record["id"] == "manifest")

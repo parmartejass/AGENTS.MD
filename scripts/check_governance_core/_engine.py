@@ -8,7 +8,7 @@ from scripts.check_governance_core._docs_checks import check_docs, check_project
 from scripts.check_governance_core._documents import AGENTS_DOCS_ROOT, DOCS_ROOT, DocumentStore, routed_markdown_corpus
 from scripts.check_governance_core._folder_architecture import check_folder_architecture
 from scripts.check_governance_core._governance_checks import (
-    FoundationContract, GovernanceContract, check_governance, resolve_foundations, resolve_governance_contract,
+    ROOT_AUTHORITIES, FoundationContract, check_governance, governance_contract_errors, resolve_foundations,
 )
 from scripts.check_governance_core._inventory import RepositoryInventory
 from scripts.check_governance_core._manifest import validate_manifest
@@ -27,36 +27,30 @@ class CheckContext:
     governance_root: Path
     store: DocumentStore
     inventory: RepositoryInventory
-    contract: GovernanceContract | None
-    foundations: FoundationContract | None
+    contract_errors: tuple[str, ...]
+    foundations: FoundationContract
     strict_safety: bool
 
 
 Check = Callable[[CheckContext], tuple[list[str], list[str]]]
 
 
-def _governance(c: CheckContext) -> tuple[list[str], list[str]]:
-    assert c.contract is not None and c.foundations is not None
-    return check_governance(c.governance_root, c.contract, c.store, c.inventory, c.foundations), []
-
-
 def _manifest(c: CheckContext) -> tuple[list[str], list[str]]:
-    assert c.foundations is not None
     if c.foundations.errors:
         return list(c.foundations.errors), []
-    return validate_manifest(c.governance_root, c.store, c.inventory, c.foundations.authorities)[1], []
+    return validate_manifest(c.governance_root, c.store, c.inventory, tuple(c.foundations.roles.values()))[1], []
 
 
 def _folder_architecture(c: CheckContext) -> tuple[list[str], list[str]]:
-    assert c.foundations is not None
     if c.foundations.errors:
         return list(c.foundations.errors), []
-    policy = c.governance_root / c.foundations.path_for("coding_principles")
+    policy = c.governance_root / c.foundations.roles["coding_principles"]
     return check_folder_architecture(c.repo_root, c.governance_root, c.store, c.inventory, coding_policy_path=policy)
 
 
 CHECK_REGISTRY: tuple[tuple[str, Check], ...] = (
-    ("governance", _governance),
+    ("governance", lambda c: (check_governance(
+        c.governance_root, c.store, c.inventory, c.contract_errors, c.foundations), [])),
     ("manifest", _manifest),
     ("docs", lambda c: check_docs(c.repo_root, c.governance_root, c.store, c.inventory)),
     ("project_docs", lambda c: (check_project_docs(c.repo_root, c.governance_root, c.store, c.inventory), [])),
@@ -94,12 +88,11 @@ def execute(request: dict[str, object]) -> dict[str, object]:
     store = DocumentStore()
     selected = MODE_CHECKS[mode]
     inventory.tree_entries(repo_root if "docs" in selected else repo_root / DOCS_ROOT)  # one shared snapshot
-    contract = resolve_governance_contract(governance_root, store, inventory) if "governance" in selected else None
-    context = CheckContext(
-        repo_root, governance_root, store, inventory, contract,
-        resolve_foundations(governance_root, store, inventory, contract) if contract else None,
-        bool(request.get("fail_on_safety_warnings", False)),
-    )
+    full = "governance" in selected
+    contract_errors = governance_contract_errors(governance_root, store, inventory) if full else ()
+    foundations = resolve_foundations(governance_root, store, inventory, contract_errors) if full else FoundationContract({}, ())
+    context = CheckContext(repo_root, governance_root, store, inventory, contract_errors, foundations,
+                           bool(request.get("fail_on_safety_warnings", False)))
     records: list[dict[str, object]] = []
     for check_id, check in CHECK_REGISTRY:
         if check_id not in selected:
@@ -120,14 +113,14 @@ def resolve_documents_request(request: dict[str, object]) -> dict[str, object]:
 
     _repo_root, governance_root, inventory = _resolve_roots(request)
     store = DocumentStore()
-    contract = resolve_governance_contract(governance_root, store, inventory)
-    if contract.errors:
-        return document_result("FAILED", [], list(contract.errors))
+    contract_errors = governance_contract_errors(governance_root, store, inventory)
+    if contract_errors:
+        return document_result("FAILED", [], list(contract_errors))
     markdown, error = inventory.markdown_files(governance_root / AGENTS_DOCS_ROOT)
     if error:
         return document_result("FAILED", [], [error])
-    reserved = tuple(governance_root / value for value in contract.root_authorities)
+    reserved = tuple(governance_root / value for value in ROOT_AUTHORITIES)
     leaves, errors = routed_markdown_corpus(governance_root, store, markdown, reserved_paths=reserved)
     if errors:
         return document_result("FAILED", [], errors)
-    return document_result("PASSED", [*contract.root_authorities, *leaves], [])
+    return document_result("PASSED", [*ROOT_AUTHORITIES, *leaves], [])

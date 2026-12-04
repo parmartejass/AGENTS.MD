@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import json
-import re
 from pathlib import Path
 from typing import Any
 
@@ -10,175 +9,89 @@ from scripts.check_governance_core._documents import DocumentStore
 from scripts.check_governance_core._inventory import RepositoryInventory
 
 
-class ManifestSyntaxError(ValueError):
-    pass
-
-
 MANIFEST_PATH = "agents-manifest.yaml"
-_KEY = re.compile(r"^[A-Za-z0-9_]+$")
 _TOP_LEVEL_KEYS = {
-    "version",
-    "ssot_owner",
-    "update_trigger",
-    "description",
-    "routing_mode",
-    "fallback_authorities",
-    "semantic_queries",
-    "profiles",
+    "version", "ssot_owner", "update_trigger", "description",
+    "routing_mode", "fallback_authorities", "semantic_queries", "profiles",
 }
 _PROFILE_KEYS = {"detect", "authorities"}
 _DETECT_KEYS = {"keywords", "code_patterns", "file_globs", "signals"}
 
 
-def _strip_comment(value: str) -> str:
-    quote: str | None = None
-    escaped = False
-    for index, char in enumerate(value):
-        if escaped:
-            escaped = False
-            continue
-        if quote == '"' and char == "\\":
-            escaped = True
-            continue
-        if char in {'"', "'"}:
-            quote = None if quote == char else char if quote is None else quote
-            continue
-        if char == "#" and quote is None and (index == 0 or value[index - 1].isspace()):
-            return value[:index].rstrip()
-    if quote is not None:
-        raise ManifestSyntaxError("unterminated quoted scalar")
-    return value.rstrip()
-
-
-def _scalar(raw: str, line_no: int) -> Any:
-    value = _strip_comment(raw).strip()
-    if value == "{}":
-        return {}
-    if value.startswith("["):
-        try:
-            parsed = json.loads(value)
-        except json.JSONDecodeError as exc:
-            raise ManifestSyntaxError(f"line {line_no}: flow lists must be JSON arrays of strings: {exc.msg}") from exc
-        if not isinstance(parsed, list) or any(not isinstance(item, str) for item in parsed):
-            raise ManifestSyntaxError(f"line {line_no}: flow lists must contain only double-quoted strings")
-        return parsed
-    if value.startswith('"'):
-        try:
-            parsed = json.loads(value)
-        except json.JSONDecodeError as exc:
-            raise ManifestSyntaxError(f"line {line_no}: invalid double-quoted scalar: {exc.msg}") from exc
-        if not isinstance(parsed, str):
-            raise ManifestSyntaxError(f"line {line_no}: quoted scalar must be a string")
-        return parsed
-    if value.startswith("'"):
-        if len(value) < 2 or not value.endswith("'"):
-            raise ManifestSyntaxError(f"line {line_no}: unterminated single-quoted scalar")
-        inner = value[1:-1]
-        if "'" in inner.replace("''", ""):
-            raise ManifestSyntaxError(f"line {line_no}: invalid single-quoted scalar")
-        return inner.replace("''", "'")
-    if value.endswith(":") or "\t" in value or re.search(r":\s", value) or value.startswith(("!", "&", "*")) or any(char in value for char in "[]{}\""):
-        raise ManifestSyntaxError(f"line {line_no}: unsupported or malformed scalar {value!r}")
-    if value in {"true", "false"}:
-        return value == "true"
-    if re.fullmatch(r"[0-9]+", value):
-        return int(value)
-    if not value:
-        raise ManifestSyntaxError(f"line {line_no}: missing scalar")
-    return value
+def _unique_keys(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    keys = [key for key, _value in pairs]
+    duplicates = sorted({key for key in keys if keys.count(key) > 1})
+    if duplicates:
+        raise ValueError(f"duplicate mapping key {duplicates[0]!r}")
+    return dict(pairs)
 
 
 def parse_manifest(text: str) -> dict[str, Any]:
-    raw_lines = text.splitlines()
-    tokens: list[tuple[int, int, str]] = []
-    index = 0
-    while index < len(raw_lines):
-        line_no = index + 1
-        line = raw_lines[index]
-        index += 1
-        if "\t" in line[: len(line) - len(line.lstrip())]:
-            raise ManifestSyntaxError(f"line {line_no}: tabs are not valid indentation")
-        if not line.strip() or line.lstrip().startswith("#"):
-            continue
-        indent = len(line) - len(line.lstrip(" "))
-        if indent % 2:
-            raise ManifestSyntaxError(f"line {line_no}: indentation must use two-space steps")
-        content = line[indent:]
-        if content.endswith(('|', '>-', '>')):
-            match = re.fullmatch(r"([A-Za-z0-9_]+):\s*(\||>-|>)", content)
-            if not match:
-                raise ManifestSyntaxError(f"line {line_no}: malformed block scalar")
-            parts: list[str] = []
-            while index < len(raw_lines):
-                child = raw_lines[index]
-                child_indent = len(child) - len(child.lstrip(" "))
-                if child.strip() and child_indent <= indent:
-                    break
-                index += 1
-                if child.strip():
-                    if child_indent != indent + 2:
-                        raise ManifestSyntaxError(
-                            f"line {index}: block scalar content must use exactly two additional spaces"
-                        )
-                    parts.append(child[indent + 2 :].strip())
-            rendered = "\n".join(parts) if match.group(2) == "|" else " ".join(parts)
-            tokens.append((line_no, indent, f"{match.group(1)}: {json.dumps(rendered)}"))
-            continue
-        tokens.append((line_no, indent, content))
+    """Parse the manifest, written in the JSON subset of YAML, with the standard-library JSON reader."""
 
-    def parse_node(position: int, indent: int) -> tuple[Any, int]:
-        if position >= len(tokens) or tokens[position][1] != indent:
-            raise ManifestSyntaxError("unexpected end of nested value")
-        is_list = tokens[position][2].startswith("- ")
-        node: Any = [] if is_list else {}
-        while position < len(tokens):
-            line_no, current_indent, content = tokens[position]
-            if current_indent < indent:
-                break
-            if current_indent > indent:
-                raise ManifestSyntaxError(f"line {line_no}: unexpected indentation")
-            if is_list:
-                if not content.startswith("- "):
-                    raise ManifestSyntaxError(f"line {line_no}: cannot mix mapping and list entries")
-                item = content[2:].strip()
-                if not item:
-                    raise ManifestSyntaxError(f"line {line_no}: nested list items are unsupported")
-                node.append(_scalar(item, line_no))
-                position += 1
-                continue
-            if content.startswith("- ") or ":" not in content:
-                raise ManifestSyntaxError(f"line {line_no}: expected mapping entry")
-            key, raw = content.split(":", 1)
-            key = key.strip()
-            if not _KEY.fullmatch(key):
-                raise ManifestSyntaxError(f"line {line_no}: invalid mapping key {key!r}")
-            if key in node:
-                raise ManifestSyntaxError(f"line {line_no}: duplicate mapping key {key!r}")
-            raw = raw.strip()
-            position += 1
-            if raw:
-                node[key] = _scalar(raw, line_no)
-            else:
-                if position >= len(tokens) or tokens[position][1] <= indent:
-                    raise ManifestSyntaxError(f"line {line_no}: missing nested value for {key}")
-                if tokens[position][1] != indent + 2:
-                    raise ManifestSyntaxError(f"line {tokens[position][0]}: invalid nesting depth")
-                node[key], position = parse_node(position, indent + 2)
-        return node, position
-
-    if not tokens:
-        raise ManifestSyntaxError("manifest is empty")
-    if tokens[0][1] != 0:
-        raise ManifestSyntaxError(f"line {tokens[0][0]}: top-level content must not be indented")
-    parsed, consumed = parse_node(0, 0)
-    if consumed != len(tokens) or not isinstance(parsed, dict):
-        raise ManifestSyntaxError("manifest root must be a mapping")
+    try:
+        parsed = json.loads(text, object_pairs_hook=_unique_keys)
+    except json.JSONDecodeError as exc:
+        raise ValueError(f"invalid JSON-subset YAML at line {exc.lineno}: {exc.msg}") from exc
+    if not isinstance(parsed, dict):
+        raise ValueError("manifest root must be a mapping")
     return parsed
 
 
 def _canonical_key(value: str) -> str | None:
     declared = canonical_relative(value)
     return None if declared is None else "/".join(part.casefold() for part in declared.parts)
+
+
+def _string_list(value: object) -> bool:
+    return isinstance(value, list) and bool(value) and all(isinstance(item, str) and item.strip() for item in value)
+
+
+def _structure_errors(data: dict[str, Any]) -> tuple[list[str], list[tuple[str, object]]]:
+    errors = [f"missing required top-level key: {key}" for key in sorted(_TOP_LEVEL_KEYS - set(data))]
+    errors += [f"unsupported top-level key: {key}" for key in sorted(set(data) - _TOP_LEVEL_KEYS)]
+    if data.get("version") != 3:
+        errors.append("version must be 3")
+    if data.get("ssot_owner") != MANIFEST_PATH:
+        errors.append(f"ssot_owner must be {MANIFEST_PATH}")
+    for field in ("update_trigger", "description"):
+        if not isinstance(data.get(field), str) or not data[field].strip():
+            errors.append(f"{field} must be a non-empty string")
+    if data.get("routing_mode") not in {"union", "first_match"}:
+        errors.append("routing_mode must be union or first_match")
+    profiles = data.get("profiles")
+    if not isinstance(profiles, dict) or not profiles:
+        errors.append("profiles must be a non-empty mapping")
+        profiles = {}
+    semantic = data.get("semantic_queries", {})
+    if not isinstance(semantic, dict):
+        errors.append("semantic_queries must be a mapping")
+        semantic = {}
+    authority_lists: list[tuple[str, object]] = [("fallback_authorities", data.get("fallback_authorities"))]
+    for name, profile in profiles.items():
+        label = f"profiles.{name}"
+        if not isinstance(profile, dict):
+            errors.append(f"{label} must be a mapping")
+            continue
+        errors += [f"{label} missing required key: {key}" for key in sorted(_PROFILE_KEYS - set(profile))]
+        errors += [f"{label} has unsupported key: {key}" for key in sorted(set(profile) - _PROFILE_KEYS)]
+        detect = profile.get("detect")
+        if not isinstance(detect, dict) or not detect:
+            errors.append(f"{label}.detect must be a non-empty mapping")
+        else:
+            errors += [f"{label}.detect has unsupported key: {key}" for key in sorted(set(detect) - _DETECT_KEYS)]
+            for signal_name, signals in detect.items():
+                if not isinstance(signals, list):
+                    errors.append(f"{label}.detect.{signal_name} must be a list")
+                elif any(not isinstance(signal, str) or not signal for signal in signals):
+                    errors.append(f"{label}.detect.{signal_name} contains an invalid signal")
+        authority_lists.append((f"{label}.authorities", profile.get("authorities")))
+    for name, queries in semantic.items():
+        if name not in profiles:
+            errors.append(f"semantic_queries.{name} has no profile")
+        if not _string_list(queries):
+            errors.append(f"semantic_queries.{name} must be a non-empty string list")
+    return errors, authority_lists
 
 
 def validate_manifest(
@@ -190,95 +103,31 @@ def validate_manifest(
     path, validation_error = inventory.validate_file(governance_root / MANIFEST_PATH)
     if validation_error:
         return None, [validation_error]
-    assert path is not None
-    text, read_error = store.read_text(path)
+    text, read_error = store.read_text(path)  # type: ignore[arg-type]
     if read_error:
         return None, [read_error]
-    assert text is not None
     try:
-        data = parse_manifest(text)
-    except ManifestSyntaxError as exc:
-        return None, [f"agents-manifest.yaml: {exc}"]
-
-    errors: list[str] = []
-    missing_top = sorted(_TOP_LEVEL_KEYS - set(data))
-    unknown_top = sorted(set(data) - _TOP_LEVEL_KEYS)
-    for key in missing_top:
-        errors.append(f"agents-manifest.yaml: missing required top-level key: {key}")
-    for key in unknown_top:
-        errors.append(f"agents-manifest.yaml: unsupported top-level key: {key}")
-    if data.get("version") != 3:
-        errors.append("agents-manifest.yaml: version must be 3")
-    if data.get("ssot_owner") != MANIFEST_PATH:
-        errors.append(f"agents-manifest.yaml: ssot_owner must be {MANIFEST_PATH}")
-    for field in ("update_trigger", "description"):
-        value = data.get(field)
-        if not isinstance(value, str) or not value.strip():
-            errors.append(f"agents-manifest.yaml: {field} must be a non-empty string")
-    if data.get("routing_mode") not in {"union", "first_match"}:
-        errors.append("agents-manifest.yaml: routing_mode must be union or first_match")
-    profiles = data.get("profiles")
-    fallback = data.get("fallback_authorities")
-    if not isinstance(profiles, dict) or not profiles:
-        errors.append("agents-manifest.yaml: profiles must be a non-empty mapping")
-        profiles = {}
-    if not isinstance(fallback, list) or not fallback:
-        errors.append("agents-manifest.yaml: fallback_authorities must be a non-empty list")
-        fallback = []
-    semantic = data.get("semantic_queries", {})
-    if not isinstance(semantic, dict):
-        errors.append("agents-manifest.yaml: semantic_queries must be a mapping")
-        semantic = {}
-
-    authority_lists: list[tuple[str, object]] = [("fallback_authorities", fallback)]
-    for name, profile in profiles.items():
-        if not isinstance(profile, dict):
-            errors.append(f"agents-manifest.yaml: profiles.{name} must be a mapping")
-            continue
-        for key in sorted(_PROFILE_KEYS - set(profile)):
-            errors.append(f"agents-manifest.yaml: profiles.{name} missing required key: {key}")
-        for key in sorted(set(profile) - _PROFILE_KEYS):
-            errors.append(f"agents-manifest.yaml: profiles.{name} has unsupported key: {key}")
-        detect = profile.get("detect")
-        authorities = profile.get("authorities")
-        if not isinstance(detect, dict) or not detect:
-            errors.append(f"agents-manifest.yaml: profiles.{name}.detect must be a non-empty mapping")
-        else:
-            for signal_name in sorted(set(detect) - _DETECT_KEYS):
-                errors.append(
-                    f"agents-manifest.yaml: profiles.{name}.detect has unsupported key: {signal_name}"
-                )
-            for signal_name, signals in detect.items():
-                if not isinstance(signals, list):
-                    errors.append(f"agents-manifest.yaml: profiles.{name}.detect.{signal_name} must be a list")
-                elif any(not isinstance(signal, str) or not signal for signal in signals):
-                    errors.append(f"agents-manifest.yaml: profiles.{name}.detect.{signal_name} contains an invalid signal")
-        authority_lists.append((f"profiles.{name}.authorities", authorities))
-    for name, queries in semantic.items():
-        if name not in profiles:
-            errors.append(f"agents-manifest.yaml: semantic_queries.{name} has no profile")
-        if not isinstance(queries, list) or not queries or any(
-            not isinstance(item, str) or not item.strip() for item in queries
-        ):
-            errors.append(f"agents-manifest.yaml: semantic_queries.{name} must be a non-empty string list")
-
+        data = parse_manifest(text or "")
+    except ValueError as exc:
+        return None, [f"{MANIFEST_PATH}: {exc}"]
+    errors, authority_lists = _structure_errors(data)
     mandatory = {_canonical_key(value) for value in mandatory_authorities}
     for label, values in authority_lists:
         if not isinstance(values, list) or not values:
-            errors.append(f"agents-manifest.yaml: {label} must be a non-empty list")
+            errors.append(f"{label} must be a non-empty list")
             continue
         seen: set[str] = set()
         for value in values:
             key = _canonical_key(value) if isinstance(value, str) else None
             if key is None:
-                errors.append(f"agents-manifest.yaml: {label} contains an invalid authority path: {value!r}")
+                errors.append(f"{label} contains an invalid authority path: {value!r}")
                 continue
             if key in seen:
-                errors.append(f"agents-manifest.yaml: {label} contains a duplicate authority path: {value}")
+                errors.append(f"{label} contains a duplicate authority path: {value}")
             seen.add(key)
             if key in mandatory:
-                errors.append(f"agents-manifest.yaml: {label} contains mandatory foundation authority: {value}")
+                errors.append(f"{label} contains mandatory foundation authority: {value}")
             _candidate, path_error = resolve_declared_file(governance_root, value)
             if path_error:
-                errors.append(f"agents-manifest.yaml: {label} authority {path_error}")
-    return data, errors
+                errors.append(f"{label} authority {path_error}")
+    return data, [f"{MANIFEST_PATH}: {error}" for error in errors]

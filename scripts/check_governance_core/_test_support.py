@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
 from scripts.check_governance_core._docs_checks import (
@@ -26,6 +27,18 @@ def write(path: Path, value: str | bytes) -> None:
     else:
         with path.open("w", encoding="utf-8", newline="") as handle:
             handle.write(value)
+
+
+def manifest_text(authority: str = "docs/agents/other.md", **overrides: object) -> str:
+    """Return a valid fixture manifest in the JSON subset of YAML; overrides replace top-level keys."""
+
+    data: dict[str, object] = {
+        "version": 3, "ssot_owner": "agents-manifest.yaml", "update_trigger": "routes change",
+        "description": "frozen fixture", "routing_mode": "union", "fallback_authorities": [authority],
+        "semantic_queries": {"sample": ["find the owner"]},
+        "profiles": {"sample": {"detect": {"keywords": ["sample"]}, "authorities": [authority]}},
+    }
+    return json.dumps({**data, **overrides}, indent=2) + "\n"
 
 
 def live_orchestration_text() -> str:

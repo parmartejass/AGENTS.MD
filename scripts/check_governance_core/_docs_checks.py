@@ -34,13 +34,13 @@ def _policy_document(
     path, error = inventory.validate_file(governance_root / DOCS_POLICY_PATH)
     if error:
         return None, [error]
-    assert path is not None
-    document, error = store.markdown(path)
+    document, error = store.markdown(path)  # type: ignore[arg-type]
     return document, [error] if error else []
 
 
 def _documentation_line_limit(document: MarkdownDocument) -> tuple[int | None, list[str]]:
     return document.positive_integer_declaration("documentation_line_limit", "Docs policy")
+
 
 def _physical_lines(text: str) -> int:
     return text.count("\n") + int(bool(text) and not text.endswith("\n"))
@@ -48,9 +48,8 @@ def _physical_lines(text: str) -> int:
 
 def _router(store: DocumentStore, path: Path) -> tuple[list[str], list[str]]:
     document, read_error = store.markdown(path)
-    if read_error:
-        return [], [read_error]
-    assert document is not None
+    if document is None:
+        return [], [read_error or ""]
     targets, errors = router_targets(document)
     return targets, [f"{path}: {error}" for error in errors]
 
@@ -82,56 +81,33 @@ def check_docs(
         elif text is not None and limit is not None and _physical_lines(text) > limit:
             errors.append(f"{path}: documentation exceeds owner-declared {limit}-line limit ({_physical_lines(text)} physical lines)")
 
-    tree, inventory_error = inventory.tree_entries(docs_root)
+    entries, inventory_error = inventory.tree_entries(docs_root)
     if inventory_error:
         return [inventory_error, *errors], []
-    entries = tree
-    children_by_parent: dict[Path, list] = {}
+    by_parent: dict[Path, list] = {}
     for entry in entries:
-        children_by_parent.setdefault(entry.path.parent, []).append(entry)
-    directories = [docs_root, *(entry.path for entry in entries if entry.is_directory and entry.path != docs_root)]
-    for directory in directories:
+        by_parent.setdefault(entry.path.parent, []).append(entry)
+    for directory in [docs_root, *(entry.path for entry in entries if entry.is_directory and entry.path != docs_root)]:
         router_name = router_filename(directory.name)
         router_path = directory / router_name
         targets, route_errors = _router(store, router_path)
         errors.extend(route_errors)
         if route_errors and not router_path.is_file():
             continue
-        direct_children = [
-            entry
-            for entry in children_by_parent.get(directory, ())
-            if entry.path.name != router_name
-            and not entry.path.name.startswith(".")
-        ]
-        leaves = [
-            entry.path
-            for entry in direct_children
-            if not entry.is_directory
-            and entry.path.suffix.lower() == ".md"
-            and entry.path.name != SKILL_FILENAME
-        ]
-        if leaves:
-            expected = primary_leaf_filename(directory.name)
-            if expected not in {item.name for item in leaves}:
-                errors.append(f"{directory}: missing canonical public leaf {expected!r}")
-        for child in direct_children:
-            accepted = {child.path.name}
-            if child.is_directory:
-                accepted.add(f"{child.path.name}/{router_filename(child.path.name)}")
-            if not any(target in accepted for target in targets):
-                errors.append(f"{router_path}: missing route for direct child {child.path.name!r}")
-        allowed_targets = {
-            target
-            for child in direct_children
-            for target in (
-                {child.path.name, f"{child.path.name}/{router_filename(child.path.name)}"}
-                if child.is_directory
-                else {child.path.name}
-            )
-        }
-        for target in targets:
-            if target not in allowed_targets:
-                errors.append(f"{router_path}: route target is not a direct child contract: {target}")
+        children = [entry for entry in by_parent.get(directory, ())
+                    if entry.path.name != router_name and not entry.path.name.startswith(".")]
+        contracts = {entry.path.name: {entry.path.name, f"{entry.path.name}/{router_filename(entry.path.name)}"}
+                     if entry.is_directory else {entry.path.name} for entry in children}
+        leaves = {entry.path.name for entry in children if not entry.is_directory
+                  and entry.path.suffix.lower() == ".md" and entry.path.name != SKILL_FILENAME}
+        expected = primary_leaf_filename(directory.name)
+        if leaves and expected not in leaves:
+            errors.append(f"{directory}: missing canonical public leaf {expected!r}")
+        errors += [f"{router_path}: missing route for direct child {name!r}"
+                   for name, accepted in contracts.items() if not accepted & set(targets)]
+        allowed = set().union(*contracts.values())
+        errors += [f"{router_path}: route target is not a direct child contract: {target}"
+                   for target in targets if target not in allowed]
 
     for path in (entry.path for entry in entries if not entry.is_directory and entry.path.suffix.lower() == ".md"):
         if path.name in {router_filename(path.parent.name), SKILL_FILENAME}:
@@ -140,8 +116,7 @@ def check_docs(
         if read_error:
             errors.append(read_error)
             continue
-        assert text is not None
-        header = frontmatter(text)
+        header = frontmatter(text or "")
         for field in ("doc_type", "ssot_owner", "update_trigger"):
             if not header.get(field):
                 errors.append(f"{path}: missing non-empty frontmatter field {field}")
@@ -191,9 +166,8 @@ def check_project_docs(
     if markdown_error:
         return [markdown_error]
     policy, policy_errors = _policy_document(governance_root, store, inventory)
-    if policy_errors:
+    if policy is None:
         return policy_errors
-    assert policy is not None
     required, declaration_errors = _required_project_paths(policy)
     errors.extend(declaration_errors)
     for relative in required:
@@ -201,16 +175,10 @@ def check_project_docs(
         if error:
             errors.append(f"Missing or invalid required project doc: {relative}: {error}")
 
-    readme_path, readme_validation_error = inventory.validate_file(repo_root / "README.md")
-    if readme_validation_error:
-        errors.append(readme_validation_error)
-        readme = None
-        readme_error = None
-    else:
-        assert readme_path is not None
-        readme, readme_error = store.read_text(readme_path)
-    if readme_error:
-        errors.append(readme_error)
+    readme_path, readme_error = inventory.validate_file(repo_root / "README.md")
+    readme, read_error = store.read_text(readme_path) if readme_path else (None, None)
+    if readme_error or read_error:
+        errors.append(readme_error or read_error or "")
     elif readme is not None:
         for reference in (CONSTITUTION_PATH, (PROJECT_DOCS_ROOT / router_filename(PROJECT_DOCS_ROOT.name)).as_posix()):
             if reference.casefold() not in readme.casefold():
@@ -228,31 +196,19 @@ def check_project_docs(
         tree, inventory_error = inventory.tree_entries(docs_root)
         if inventory_error:
             return [*errors, inventory_error]
-        entries = tuple(
-            entry for entry in tree if entry.path == project_root or project_root in entry.path.parents
-        )
-        for branch in (
-            entry.path
-            for entry in entries
-            if entry.is_directory and entry.path.parent == project_root
-        ):
+        entries = [entry for entry in tree if project_root in entry.path.parents]
+        for branch in (entry.path for entry in entries if entry.is_directory and entry.path.parent == project_root):
             branch_router_name = router_filename(branch.name)
             if f"{branch.name}/{branch_router_name}" not in project_targets:
                 errors.append(f"{project_router}: missing branch route {branch.name}/{branch_router_name}")
             branch_router = branch / branch_router_name
             targets, branch_errors = _router(store, branch_router)
             errors.extend(branch_errors)
-            if not branch_errors:
-                for leaf in (
-                    entry.path
-                    for entry in entries
-                    if not entry.is_directory
-                    and entry.path.parent == branch
-                    and entry.path.suffix.lower() == ".md"
-                ):
-                    if leaf.name != branch_router_name and leaf.name not in targets:
-                        errors.append(f"{branch_router}: orphan project doc {leaf.name}")
-                for target in targets:
-                    if target.lower().endswith(".md") and not (branch / target).is_file():
-                        errors.append(f"{branch_router}: route target does not exist: {target}")
+            if branch_errors:
+                continue
+            errors += [f"{branch_router}: orphan project doc {entry.path.name}" for entry in entries
+                       if not entry.is_directory and entry.path.parent == branch and entry.path.suffix.lower() == ".md"
+                       and entry.path.name not in {branch_router_name, *targets}]
+            errors += [f"{branch_router}: route target does not exist: {target}" for target in targets
+                       if target.lower().endswith(".md") and not (branch / target).is_file()]
     return errors
