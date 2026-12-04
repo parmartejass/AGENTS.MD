@@ -1,7 +1,6 @@
 import shutil
 import subprocess
 import unittest
-from pathlib import Path
 from unittest.mock import patch
 
 from scripts.check_governance_core import _inventory
@@ -13,11 +12,11 @@ from scripts.check_governance_core._repository_checks import check_repository
 from scripts.check_governance_core import run_checks
 
 
-def git_init(root: Path) -> None:
+def git_init(root):
     subprocess.run(["git", "init"], cwd=root, check=True, capture_output=True, timeout=10)
 
 
-def safety(source: str, *, strict: bool, git: bool = False) -> tuple[list[str], list[str]]:
+def safety(source, *, strict, git=False):
     with temp_root() as root:
         if git:
             git_init(root)
@@ -31,14 +30,14 @@ class RetainedCheckTests(unittest.TestCase):
         errors, warnings = safety("import subprocess\nprint('x')\nsubprocess.run(['x'])\n", strict=False, git=True)
         self.assertEqual([], warnings)
         for rule in ("PRINT_CALL", "SUBPROCESS_TIMEOUT"):
-            self.assertIn(rule, "\n".join(errors), errors)
+            self.assertIn(rule, "\n".join(errors))
 
     def test_python_safety_strict_mode_promotes_warnings(self):
         for source, rule in (("from pathlib import Path\nPath('x').write_text('unsafe')\n", "NON_ATOMIC_WRITE"),
                              ("import subprocess\nsubprocess.Popen(['x'])\n", "SUBPROCESS_POPEN")):
             with self.subTest(rule=rule):
                 errors, warnings = safety(source, strict=True)
-                self.assertIn(rule, "\n".join(warnings), warnings)
+                self.assertIn(rule, "\n".join(warnings))
                 self.assertTrue(any(error.startswith("strict warning:") for error in errors), errors)
 
     def test_broad_handler_policy(self):

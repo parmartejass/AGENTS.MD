@@ -1,9 +1,7 @@
 import json
-from pathlib import Path
-from typing import Any
 
-from scripts.check_governance_core._documents import DocumentStore
-from scripts.check_governance_core._inventory import RepositoryInventory, canonical_relative
+from scripts.check_governance_core._documents import unique_pairs
+from scripts.check_governance_core._inventory import canonical_relative
 
 
 MANIFEST_PATH = "agents-manifest.yaml"
@@ -13,25 +11,17 @@ _PROFILE_KEYS = {"detect", "authorities"}
 _DETECT_KEYS = {"keywords", "code_patterns", "file_globs", "signals"}
 
 
-def _unique_keys(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
-    keys = [key for key, _value in pairs]
-    duplicates = sorted({key for key in keys if keys.count(key) > 1})
-    if duplicates:
-        raise ValueError(f"duplicate mapping key {duplicates[0]!r}")
-    return dict(pairs)
-
-
-def _canonical_key(value: str) -> str | None:
+def _canonical_key(value):
     declared = canonical_relative(value)
     return None if declared is None else "/".join(part.casefold() for part in declared.parts)
 
 
-def _key_errors(label: str, mapping: dict, required: set[str], allowed: set[str]) -> list[str]:
+def _key_errors(label, mapping, required, allowed):
     return ([f"{label} missing required key: {key}" for key in sorted(required - set(mapping))]
             + [f"{label} has unsupported key: {key}" for key in sorted(set(mapping) - allowed)])
 
 
-def _structure_errors(data: dict[str, Any]) -> tuple[list[str], list[tuple[str, object]]]:
+def _structure_errors(data):
     errors = _key_errors("manifest", data, _TOP_LEVEL_KEYS, _TOP_LEVEL_KEYS)
     if data.get("version") != 3:
         errors.append("version must be 3")
@@ -76,17 +66,16 @@ def _structure_errors(data: dict[str, Any]) -> tuple[list[str], list[tuple[str, 
     return errors, authority_lists
 
 
-def validate_manifest(governance_root: Path, store: DocumentStore, inventory: RepositoryInventory,
-    mandatory_authorities: tuple[str, ...]) -> list[str]:
-    text, read_error = inventory.read_text(store, governance_root / MANIFEST_PATH)
+def validate_manifest(governance_root, store, inventory, mandatory_authorities):
+    text, read_error = inventory.read(store.read_text, governance_root / MANIFEST_PATH)
     if text is None:
         return [read_error or ""]
-    try:  # the manifest is JSON-subset YAML
-        data = json.loads(text, object_pairs_hook=_unique_keys)
+    try:
+        data = json.loads(text, object_pairs_hook=unique_pairs)
     except json.JSONDecodeError as exc:
         return [f"{MANIFEST_PATH}: invalid JSON-subset YAML at line {exc.lineno}: {exc.msg}"]
-    except ValueError as exc:
-        return [f"{MANIFEST_PATH}: {exc}"]
+    except KeyError as exc:
+        return [f"{MANIFEST_PATH}: duplicate mapping key {exc.args[0]!r}"]
     if not isinstance(data, dict):
         return [f"{MANIFEST_PATH}: manifest root must be a mapping"]
     errors, authority_lists = _structure_errors(data)

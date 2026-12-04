@@ -4,10 +4,9 @@ import os
 import sys
 import tempfile
 import time
-from dataclasses import dataclass
+from collections import namedtuple
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
-from typing import Any, Mapping
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode
 from urllib.request import Request, urlopen
@@ -22,11 +21,7 @@ SEARCH_URL = "https://api.x.com/2/tweets/search/recent"
 INCLUDE_KEYS = (("users", "id"), ("media", "media_key"), ("tweets", "id"), ("polls", "id"))
 
 
-@dataclass(frozen=True)
-class JsonResponse:
-    status: int
-    data: Any
-    headers: dict[str, str]
+JsonResponse = namedtuple("JsonResponse", "status data headers")
 
 
 class RuntimeRequestError(RuntimeError):
@@ -37,14 +32,20 @@ class UsageError(ValueError):
     pass
 
 
-def configure_logging() -> None:
+def run_main(main, logger):
+    try:
+        main()
+    except (UsageError, RuntimeError) as exc:
+        logger.error("%s", exc)
+        raise SystemExit(1) from exc
+
+
+def configure_logging():
     if not logging.getLogger().handlers:
         logging.basicConfig(level=logging.INFO, format="%(message)s", stream=sys.stderr)
 
 
-def load_env(start_dir: Path, *, max_levels: int = 8) -> Path | None:
-    """Load the nearest `.env` upward from start_dir without overriding process variables."""
-
+def load_env(start_dir, *, max_levels=8):
     resolved = start_dir.resolve()
     for current in (resolved, *resolved.parents)[:max_levels]:
         env_path = current / ".env"
@@ -57,8 +58,7 @@ def load_env(start_dir: Path, *, max_levels: int = 8) -> Path | None:
     return None
 
 
-def request_json(method: str, url: str, *, headers: Mapping[str, str] | None = None,
-                 params: Mapping[str, str] | None = None, form_data: Mapping[str, str] | None = None, context: str) -> JsonResponse:
+def request_json(method, url, *, headers=None, params=None, form_data=None, context):
     request_headers = dict(headers or {})
     body = None
     if form_data is not None:
@@ -76,15 +76,12 @@ def request_json(method: str, url: str, *, headers: Mapping[str, str] | None = N
         raise RuntimeRequestError(f"{context} request failed: {exc.reason}") from exc
 
 
-def x_get(token: str, url: str, params: Mapping[str, str] | None = None, *, label: str, max_retries: int = 0,
-          **wording: str) -> Any:
-    """``wording`` overrides message templates; they format label, status, bound, summary, delay, and attempt."""
-
+def x_get(token, url, params=None, *, label, max_retries=0, **wording):
     messages = {"waiting": "{label} rate limited; waiting {delay} seconds before retry {attempt}/{bound}.",
                 "exhausted": "{label} rate limit persisted after bounded retries.",
                 "auth": "{label} authentication failed ({status}): {summary}", "failed": "{label} failed ({status}): {summary}", **wording}
 
-    def message(key: str, **values: object) -> str:
+    def message(key, **values):
         return messages[key].format(label=label, status=response.status, bound=max_retries, **values)
 
     for attempt in range(1, max_retries + 2):
@@ -101,19 +98,16 @@ def x_get(token: str, url: str, params: Mapping[str, str] | None = None, *, labe
     return response.data
 
 
-def merge_includes(includes: dict[str, dict], data: Mapping[str, Any]) -> None:
+def merge_includes(includes, data):
     for name, key in INCLUDE_KEYS:
         includes.setdefault(name, {}).update((item[key], item) for item in data.get("includes", {}).get(name, []))
 
 
-def search_recent(token: str, query: str, *, days: int, limit: int, fields: Mapping[str, str], max_retries: int
-                  ) -> tuple[list[dict], dict[str, dict]]:
+def search_recent(token, query, *, days, limit, fields, max_retries):
     params = {"query": query, "max_results": "",
               "start_time": (datetime.now(timezone.utc) - timedelta(days=days)).strftime("%Y-%m-%dT%H:%M:%SZ"),
               "sort_order": "relevancy", **fields}
-    tweets = []
-    includes = {}
-    page = 0
+    tweets, includes, page = [], {}, 0
     while len(tweets) < limit:
         params["max_results"] = str(max(10, min(limit - len(tweets), 100)))
         data = x_get(token, SEARCH_URL, params, label="Search", max_retries=max_retries)
@@ -129,8 +123,7 @@ def search_recent(token: str, query: str, *, days: int, limit: int, fields: Mapp
     return tweets, includes
 
 
-def enrich_tweet(tweet: dict, includes: Mapping[str, dict], *, nested: bool = True) -> dict:
-    """nested=False keeps the x_search shape: no polls, no referenced-tweet authors."""
+def enrich_tweet(tweet, includes, *, nested=True):
     users, item = includes.get("users", {}), dict(tweet)
     if item.get("author_id") in users:
         item["author"] = users[item["author_id"]]
@@ -147,7 +140,7 @@ def enrich_tweet(tweet: dict, includes: Mapping[str, dict], *, nested: bool = Tr
     return item
 
 
-def _decode(raw: bytes, context: str, *, strict: bool) -> Any:
+def _decode(raw, context, *, strict):
     try:
         return json.loads(raw.decode("utf-8", "strict" if strict else "replace"))
     except (UnicodeDecodeError, json.JSONDecodeError) as exc:
@@ -157,7 +150,7 @@ def _decode(raw: bytes, context: str, *, strict: bool) -> Any:
         return raw.decode("utf-8", "replace")
 
 
-def sanitize_payload(value: Any) -> Any:
+def sanitize_payload(value):
     if isinstance(value, dict):
         return {key: "<redacted>" if str(key).lower() in SENSITIVE_KEYS else sanitize_payload(item)
                 for key, item in value.items()}
@@ -166,21 +159,21 @@ def sanitize_payload(value: Any) -> Any:
     return value
 
 
-def summarize_payload(value: Any) -> str:
+def summarize_payload(value):
     sanitized = sanitize_payload(value)
     rendered = (json.dumps(sanitized, ensure_ascii=False, sort_keys=True, default=str)
                 if isinstance(sanitized, (dict, list)) else str(sanitized))
     return rendered if len(rendered) <= 300 else rendered[:297] + "..."
 
 
-def _chmod(path: Path, label: str) -> None:
+def _chmod(path, label):
     try:
         os.chmod(path, 0o600)
     except OSError:
         logger.debug("Could not set %s mode for %s", label, path, exc_info=True)
 
 
-def atomic_write_text(target: Path, content: str) -> None:  # owner-only (0600) token storage
+def atomic_write_text(target, content):
     target.parent.mkdir(parents=True, exist_ok=True)
     temp_path = None
     try:
@@ -198,29 +191,29 @@ def atomic_write_text(target: Path, content: str) -> None:  # owner-only (0600) 
             temp_path.unlink(missing_ok=True)
 
 
-def tweet_text(tweet: Mapping[str, Any]) -> str:
+def tweet_text(tweet):
     return tweet.get("note_tweet", {}).get("text") or tweet.get("text", "")
 
 
-def metrics_line(tweet: Mapping[str, Any]) -> str:
+def metrics_line(tweet):
     metrics = tweet.get("public_metrics", {})
     return (f"Likes: {metrics.get('like_count', 0)} | RTs: {metrics.get('retweet_count', 0)} | "
             f"Replies: {metrics.get('reply_count', 0)} | Views: {metrics.get('impression_count', 'N/A')}")
 
 
-def media_lines(tweet: Mapping[str, Any]) -> list[str]:
+def media_lines(tweet):
     return [f"Media [{item.get('type', '?')}]: {item.get('url') or item.get('preview_image_url', '')}" for item in tweet.get("media", [])]
 
 
-def write_stdout_line(text: str = "") -> None:
+def write_stdout_line(text=""):
     sys.stdout.write(f"{text}\n")
 
 
-def write_json_stdout(payload: Any) -> None:
+def write_json_stdout(payload):
     write_stdout_line(json.dumps(payload, indent=2, ensure_ascii=False, default=str))
 
 
-def parse_retry_delay_seconds(headers: Mapping[str, str] | None) -> int:
+def parse_retry_delay_seconds(headers):
     normalized = {str(key).lower(): str(value) for key, value in (headers or {}).items()}
     for name, offset in (("Retry-After", 0), ("X-Rate-Limit-Reset", int(time.time()))):
         raw = normalized.get(name.lower())
@@ -232,7 +225,7 @@ def parse_retry_delay_seconds(headers: Mapping[str, str] | None) -> int:
     return DEFAULT_RETRY_DELAY_SECONDS
 
 
-def parse_int_arg(raw_value: str, *, flag_name: str, minimum: int, maximum: int) -> int:
+def parse_int_arg(raw_value, *, flag_name, minimum, maximum):
     try:
         value = int(raw_value)
     except ValueError as exc:

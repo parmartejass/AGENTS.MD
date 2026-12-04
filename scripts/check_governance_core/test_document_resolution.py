@@ -1,5 +1,4 @@
 import unittest
-from pathlib import Path
 
 from scripts.check_governance_core import resolve_documents
 from scripts.check_governance_core._test_support import REPOSITORY_ROOT, install_root_authorities, temp_root, write
@@ -10,11 +9,11 @@ AGENTS_ROUTER = ("# Agents\n\n- [MCP](mcp/mcp_index.md) - MCP. Required when: us
 MCP_ROUTER = "# MCP\n\n- [Standards](00-mcp-standards/mcp-standards.md) - standards. Required when: using MCP.\n"
 
 
-def resolve(root: Path) -> dict:
+def resolve(root):
     return resolve_documents({"repo_root": str(root), "governance_root": str(root)})
 
 
-def corpus_fixture(root: Path, agents_router: str = AGENTS_ROUTER, mcp_router: str = MCP_ROUTER) -> None:
+def corpus_fixture(root, agents_router=AGENTS_ROUTER, mcp_router=MCP_ROUTER):
     install_root_authorities(root)
     write(root / "docs/agents/agents_index.md", agents_router)
     write(root / "docs/agents/mcp/mcp_index.md", mcp_router)

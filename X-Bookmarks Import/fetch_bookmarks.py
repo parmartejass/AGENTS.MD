@@ -1,8 +1,3 @@
-"""Export the last DAYS_BACK days of X bookmarks with full data (OAuth 2.0 PKCE, standard library only).
-
-Usage: python3 fetch_bookmarks.py (the first run authorizes in a browser; later runs reuse or refresh the token)
-"""
-
 import logging
 import os
 from datetime import datetime, timedelta, timezone
@@ -10,7 +5,7 @@ from pathlib import Path
 
 from x_bookmarks_auth import AuthConfig, get_access_token
 from x_bookmarks_bookmarks import fetch_bookmarks, fetch_current_user, save_bookmarks
-from x_runtime import configure_logging, enrich_tweet, load_env
+from x_runtime import configure_logging, enrich_tweet, load_env, run_main
 
 
 configure_logging()
@@ -29,7 +24,7 @@ CLIENT_ID = os.environ.get("X_CLIENT_ID", "")
 CLIENT_SECRET = os.environ.get("X_CLIENT_SECRET", "")
 
 
-def main() -> None:
+def main():
     if not CLIENT_ID or not CLIENT_SECRET:
         logger.error("X_CLIENT_ID and X_CLIENT_SECRET are required in .env.")
         raise SystemExit(1)
@@ -46,8 +41,4 @@ def main() -> None:
 
 
 if __name__ == "__main__":
-    try:
-        main()
-    except RuntimeError as exc:
-        logger.error("%s", exc)
-        raise SystemExit(1) from exc
+    run_main(main, logger)

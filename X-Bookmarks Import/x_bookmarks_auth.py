@@ -6,9 +6,8 @@ import logging
 import secrets
 import time
 import webbrowser
-from dataclasses import dataclass
+from collections import namedtuple
 from http.server import BaseHTTPRequestHandler, HTTPServer
-from pathlib import Path
 from urllib.parse import parse_qs, urlencode, urlparse
 
 from x_runtime import atomic_write_text, request_json, summarize_payload
@@ -18,23 +17,14 @@ logger = logging.getLogger(__name__)
 TOKEN_URL = "https://api.twitter.com/2/oauth2/token"
 
 
-@dataclass(frozen=True)
-class AuthConfig:
-    client_id: str
-    client_secret: str
-    redirect_uri: str
-    scopes: str
-    token_file: Path
-    auth_timeout_seconds: int = 300
-    oauth_server_timeout_seconds: int = 10
+AuthConfig = namedtuple("AuthConfig", "client_id client_secret redirect_uri scopes token_file auth_timeout_seconds "
+                        "oauth_server_timeout_seconds", defaults=(300, 10))
 
 
 class _Handler(BaseHTTPRequestHandler):
-    code: str | None = None
-    error_message: str | None = None
-    expected_state: str | None = None
+    code = error_message = expected_state = None
 
-    def do_GET(self) -> None:
+    def do_GET(self):
         query = {key: values[0] for key, values in parse_qs(urlparse(self.path).query).items()}
         error = query.get("error_description") or query.get("error")
         failure = (("OAuth callback returned error: {}", error, error) if query.get("error") else
@@ -49,17 +39,17 @@ class _Handler(BaseHTTPRequestHandler):
         _Handler.code = query["code"]
         self._write_html(200, "<h2>Done! You can close this tab.</h2>")
 
-    def log_message(self, format: str, *args) -> None:
+    def log_message(self, format, *args):
         logger.debug("OAuth callback server: " + format, *args)
 
-    def _write_html(self, status_code: int, payload: str) -> None:
+    def _write_html(self, status_code, payload):
         self.send_response(status_code)
         self.send_header("Content-Type", "text/html")
         self.end_headers()
         self.wfile.write(payload.encode("utf-8"))
 
 
-def get_access_token(config: AuthConfig) -> str:
+def get_access_token(config):
     if config.token_file.exists():
         token_data = json.loads(config.token_file.read_text(encoding="utf-8"))
         if time.time() < token_data.get("obtained_at", 0) + token_data.get("expires_in", 7200) - 60:
@@ -73,12 +63,11 @@ def get_access_token(config: AuthConfig) -> str:
     return _do_pkce_auth(config)["access_token"]
 
 
-def _do_pkce_auth(config: AuthConfig) -> dict:
+def _do_pkce_auth(config):
     verifier = secrets.token_urlsafe(64)[:128]
     challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).rstrip(b"=").decode()
-    state = secrets.token_urlsafe(32)
     _Handler.code = _Handler.error_message = None
-    _Handler.expected_state = state
+    _Handler.expected_state = state = secrets.token_urlsafe(32)
     auth_url = "https://twitter.com/i/oauth2/authorize?" + urlencode({
         "response_type": "code", "client_id": config.client_id, "redirect_uri": config.redirect_uri,
         "scope": config.scopes, "state": state, "code_challenge": challenge, "code_challenge_method": "S256"})
@@ -103,7 +92,7 @@ def _do_pkce_auth(config: AuthConfig) -> dict:
                                    "redirect_uri": config.redirect_uri, "code_verifier": verifier})
 
 
-def _token_request(config: AuthConfig, form: dict[str, str]) -> dict | None:
+def _token_request(config, form):
     refreshing = form["grant_type"] == "refresh_token"
     credentials = base64.b64encode(f"{config.client_id}:{config.client_secret}".encode()).decode()
     response = request_json("POST", TOKEN_URL, headers={"Authorization": f"Basic {credentials}"},

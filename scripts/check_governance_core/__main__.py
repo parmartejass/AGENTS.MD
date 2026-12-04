@@ -1,5 +1,3 @@
-"""Command-line launcher: ``python -m scripts.check_governance_core`` from the governance root."""
-
 import sys
 
 from scripts.check_governance_core import main

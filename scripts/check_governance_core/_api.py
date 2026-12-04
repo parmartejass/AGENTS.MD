@@ -9,11 +9,10 @@ _CHECK_REQUEST_KEYS = frozenset({"repo_root", "governance_root", "mode", "fail_o
 _DOCUMENT_REQUEST_KEYS = frozenset({"repo_root", "governance_root"})
 
 
-def _request_error(request: object, allowed: frozenset[str]) -> str | None:
+def _request_error(request, allowed):
     if not isinstance(request, Mapping):
         return "request must be a mapping"
-    unknown = sorted(str(key) for key in request if key not in allowed)
-    if unknown:
+    if unknown := sorted(str(key) for key in request if key not in allowed):
         return f"unsupported request key(s): {', '.join(unknown)}"
     for field in ("repo_root", "governance_root"):
         value = request.get(field)
@@ -35,7 +34,7 @@ def _request_error(request: object, allowed: frozenset[str]) -> str | None:
     return None
 
 
-def _guarded(request: object, allowed: frozenset[str], run, failure, label: str) -> dict[str, object]:
+def _guarded(request, allowed, run, failure, label):
     error = _request_error(request, allowed)
     if error:
         return failure("FAILED_VALIDATION", [error])
@@ -43,16 +42,14 @@ def _guarded(request: object, allowed: frozenset[str], run, failure, label: str)
         return run(dict(request))
     except ValueError as exc:
         return failure("FAILED_VALIDATION", [str(exc)])
-    except Exception as exc:  # public boundary converts crashes into explicit failure
+    except Exception as exc:
         return failure("FAILED", [f"internal {label} failure: {type(exc).__name__}: {exc}"])
 
 
-def run_checks(request: Mapping[str, object]) -> dict[str, object]:
-    """Unsupported keys are rejected so extension remains an explicit public-contract change."""
-
+def run_checks(request):
     return _guarded(request, _CHECK_REQUEST_KEYS, execute, check_result, "governance-check")
 
 
-def resolve_documents(request: Mapping[str, object]) -> dict[str, object]:
+def resolve_documents(request):
     return _guarded(request, _DOCUMENT_REQUEST_KEYS, resolve_documents_request,
                     lambda status, errors: document_result(status, [], errors), "governance-document resolution")

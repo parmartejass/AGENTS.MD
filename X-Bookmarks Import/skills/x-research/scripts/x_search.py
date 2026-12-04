@@ -1,8 +1,3 @@
-"""X Research Tool: search recent tweets on a topic (app-only bearer token, 7-day window; usage: --help).
-
-Reads X_BEARER_TOKEN through x_runtime.load_env (nearest .env upward from this directory).
-"""
-
 import logging
 import os
 import sys
@@ -16,7 +11,7 @@ if str(X_BOOKMARKS_ROOT) not in sys.path:
     sys.path.insert(0, str(X_BOOKMARKS_ROOT))
 
 from x_runtime import (
-    UsageError, configure_logging, enrich_tweet, load_env, media_lines, metrics_line, parse_int_arg, search_recent, tweet_text,
+    UsageError, configure_logging, enrich_tweet, load_env, media_lines, metrics_line, parse_int_arg, run_main, search_recent, tweet_text,
     write_json_stdout, write_stdout_line,
 )
 
@@ -92,7 +87,7 @@ def emit_full(tweets, topic, days):
     themes.pop("", None)
     if themes:
         out("## Trending Themes")
-        for name, count in sorted(themes.items(), key=lambda item: -item[1])[:10]:
+        for name, count in themes.most_common(10):
             out(f"- {name} ({count})")
         out()
     links = {}
@@ -172,8 +167,4 @@ def main():
 
 
 if __name__ == "__main__":
-    try:
-        main()
-    except (UsageError, RuntimeError) as exc:
-        logger.error("%s", exc)
-        raise SystemExit(1) from exc
+    run_main(main, logger)

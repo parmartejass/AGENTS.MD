@@ -1,18 +1,16 @@
-from pathlib import Path
 
-from scripts.check_governance_core._documents import PROJECT_DOCS_ROOT, DocumentStore, MarkdownDocument
-from scripts.check_governance_core._inventory import RepositoryInventory, canonical_relative
+from scripts.check_governance_core._documents import PROJECT_DOCS_ROOT
+from scripts.check_governance_core._inventory import canonical_relative
 from scripts.check_governance_core._package_interface import PACKAGE_ENTRY, interface_errors
 
 
 _ROOT_TOKEN = "governance-core-python-root:"
 _EXCEPTION_TOKEN = "governance-core-python-package-exception:"
 _LAUNCHER_TOKEN = "governance-core-root-launcher:"
-# Project-owned path: each project's own architecture record declares its own Python roots.
 _ROOT_OWNER = PROJECT_DOCS_ROOT / "architecture/architecture.md"
 
 
-def _marker_values(document: MarkdownDocument, owner: Path, token: str, label: str) -> tuple[list[str], list[str]]:
+def _marker_values(document, owner, token, label):
     raw_values, raw_errors = document.markers(token)
     errors = [f"Invalid {label} marker in {owner}: {error}" for error in raw_errors]
     values = {}
@@ -26,8 +24,7 @@ def _marker_values(document: MarkdownDocument, owner: Path, token: str, label: s
     return list(values.values()), errors
 
 
-def _record_roots(record_root: Path, store: DocumentStore, inventory: RepositoryInventory, *, require_root: bool
-                  ) -> tuple[dict[str, Path], list[str], list[Path], list[str]]:
+def _record_roots(record_root, store, inventory, *, require_root):
     owner = record_root / _ROOT_OWNER
     document, read_error = store.markdown(owner)
     if document is None:
@@ -60,10 +57,7 @@ def _record_roots(record_root: Path, store: DocumentStore, inventory: Repository
     return roots, [value for value in exceptions if value in roots], launchers, errors
 
 
-def _owner_declared_python_roots(repo_root: Path, governance_root: Path, store: DocumentStore, inventory: RepositoryInventory
-                                 ) -> tuple[tuple[Path, ...], frozenset[Path], frozenset[Path], list[str]]:
-    """Merge the pack record (at least one root) with a differing host record (only the host's own roots)."""
-
+def _owner_declared_python_roots(repo_root, governance_root, store, inventory):
     pack_roots, pack_exceptions, launchers, errors = _record_roots(governance_root, store, inventory, require_root=True)
     roots = list(pack_roots.values())
     exception_roots = {pack_roots[value] for value in pack_exceptions}
@@ -84,9 +78,9 @@ def _owner_declared_python_roots(repo_root: Path, governance_root: Path, store: 
     return tuple(roots), frozenset(exception_roots), frozenset(launchers), errors
 
 
-def check_folder_architecture(repo_root: Path, governance_root: Path, store: DocumentStore,
-                              inventory: RepositoryInventory, *, coding_policy_path: Path) -> tuple[list[str], list[str]]:
-    policy, error = inventory.read_markdown(store, coding_policy_path)
+def check_folder_architecture(repo_root, governance_root, store,
+                              inventory, *, coding_policy_path):
+    policy, error = inventory.read(store.markdown, coding_policy_path)
     if policy is None:
         return [error or ""], []
     review_lines, policy_errors = policy.positive_integer_declaration("code_decomposition_review_lines", "Coding principles")

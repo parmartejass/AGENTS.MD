@@ -3,10 +3,7 @@
 Usage:
   python3 governance_research.py <file_path>  # research one file
   python3 governance_research.py --list       # list all governance files
-  python3 governance_research.py --all        # research all files
-
-Reads X_BEARER_TOKEN through x_runtime.load_env (nearest .env upward from this directory).
-"""
+  python3 governance_research.py --all        # research all files"""
 
 import logging
 import os
@@ -25,7 +22,7 @@ for import_root in (X_BOOKMARKS_ROOT, REPO_ROOT):
         sys.path.insert(0, str(import_root))
 
 from x_runtime import (
-    SEARCH_URL, UsageError, configure_logging, load_env, tweet_text, write_json_stdout, write_stdout_line, x_get)
+    SEARCH_URL, UsageError, configure_logging, load_env, run_main, tweet_text, write_json_stdout, write_stdout_line, x_get)
 from scripts.check_governance_core import resolve_documents
 
 
@@ -40,7 +37,7 @@ SEARCH_FIELDS = {"tweet.fields": "id,text,author_id,created_at,public_metrics,en
 
 
 @lru_cache(maxsize=1)
-def governance_files() -> tuple[str, ...]:
+def governance_files():
     resolved = resolve_documents({"repo_root": str(REPO_ROOT), "governance_root": str(REPO_ROOT)})
     if resolved["status"] != "PASSED":
         raise RuntimeError(f"Governance document resolution failed: {resolved['errors']}")
@@ -48,16 +45,14 @@ def governance_files() -> tuple[str, ...]:
 
 
 @lru_cache(maxsize=1)
-def governance_file_set() -> frozenset[str]:
+def governance_file_set():
     return frozenset(governance_files())
 
 
-def resolve_governance_path(filepath: str | os.PathLike[str]) -> tuple[str, Path]:
-    """Accept only a canonical corpus member, re-validated against aliases on every call before reading."""
-
+def resolve_governance_path(filepath):
     value = os.fspath(filepath)
     relative = PurePosixPath(value)
-    if ("\\" in value or ":" in value or relative.is_absolute() or relative.as_posix() != value  # "" reads as "."
+    if ("\\" in value or ":" in value or relative.is_absolute() or relative.as_posix() != value
             or any(part != part.rstrip(" .") for part in relative.parts)):
         raise UsageError(f"Governance path must be a canonical repository-relative path: {value!r}")
     if value not in governance_file_set():
@@ -80,7 +75,7 @@ def resolve_governance_path(filepath: str | os.PathLike[str]) -> tuple[str, Path
     return value, resolved
 
 
-def _extract_topics(normalized_path: str, content: str) -> list[str]:
+def _extract_topics(normalized_path, content):
     cleaned = (re.sub(r"[^a-zA-Z0-9\s]", "", heading).strip()
                for heading in re.findall(r"^#{1,3}\s+(.+)$", content, re.MULTILINE)[:5])
     topics = [topic for topic in cleaned if len(topic) > 5]
@@ -93,8 +88,6 @@ def extract_topics(filepath):
 
 
 def search_x(query, limit=30):
-    """One bounded request, as the research loop budgets X calls per topic."""
-
     since = (datetime.now(timezone.utc) - timedelta(days=7)).strftime("%Y-%m-%dT%H:%M:%SZ")
     params = {"query": f"{query} -is:retweet lang:en", "max_results": str(max(10, min(limit, 100))), "start_time": since,
               "sort_order": "relevancy", **SEARCH_FIELDS}
@@ -153,9 +146,7 @@ def main():
         return write_stdout_line(__doc__.split("\n\n")[1])
     if args[0] == "--list":
         for governance_file in governance_files():
-            topics = extract_topics(governance_file)
-            write_stdout_line(f"  [OK] {governance_file}")
-            write_stdout_line(f"         Topics: {', '.join(topics)}")
+            write_stdout_line(f"  [OK] {governance_file}\n         Topics: {', '.join(extract_topics(governance_file))}")
         write_stdout_line(f"Summary: documents={len(governance_files())}, max_topics_per_file={MAX_TOPICS_PER_FILE}, "
                           f"maximum_full_loop_searches={len(governance_files()) * MAX_TOPICS_PER_FILE}")
         return
@@ -166,8 +157,4 @@ def main():
 
 
 if __name__ == "__main__":
-    try:
-        main()
-    except (UsageError, RuntimeError) as exc:
-        logger.error("%s", exc)
-        raise SystemExit(1) from exc
+    run_main(main, logger)

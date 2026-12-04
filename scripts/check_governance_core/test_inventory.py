@@ -16,7 +16,6 @@ class InventoryTests(unittest.TestCase):
             self.assertEqual((set(sources) | {root / ".tmp_unsafe.py"}, None),
                              (set(inventory.files(root, ".py")[0]), inventory.files(root, ".py")[1]))
             self.assertEqual(((root / "docs/build/hidden.md",), None), inventory.files(root / "docs", ".md"))
-            # A descendant root is served from the cached ancestor walk, never an empty slice.
             self.assertEqual(((sources[3],), None), inventory.files(root / ".tmp_hidden", ".py"))
 
 

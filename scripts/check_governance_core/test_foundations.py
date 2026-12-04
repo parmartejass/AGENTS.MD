@@ -1,13 +1,12 @@
 import os
 import unittest
-from pathlib import Path
 
-from scripts.check_governance_core._test_support import (REPOSITORY_ROOT, governance_fixture, live_foundations, manifest_text,
+from scripts.check_governance_core._test_support import (REPOSITORY_ROOT, assert_failed, governance_fixture, live_foundations, manifest_text,
     records, temp_root, write)
 
 
 class FoundationContractTests(unittest.TestCase):
-    def assert_foundation_failure(self, root: Path) -> None:
+    def assert_foundation_failure(self, root):
         found = records(root)
         for name in ("governance", "manifest"):
             self.assertEqual("FAILED", found[name]["status"], found[name])
@@ -37,8 +36,8 @@ class FoundationContractTests(unittest.TestCase):
             "duplicate_path": section.replace("docs_policy=" + declared["docs_policy"], "docs_policy=" + declared["coding_principles"]),
             "outside_section": section + "\n## Other\n" + first,
             "wrong_constitution": section.replace("constitution=" + declared["constitution"], "constitution=docs/agents/other.md"),
+            "missing_role": section.replace(markers["coding_principles"], ""),
         }
-        cases["missing_role"] = section.replace(markers["coding_principles"], "")
         for name, mutated in cases.items():
             with self.subTest(name=name), temp_root() as root:
                 governance_fixture(root)
@@ -93,7 +92,20 @@ class FoundationContractTests(unittest.TestCase):
                 profile = {"sample": {"detect": {"keywords": ["sample"]}, "authorities": [declared[role]]}}
                 write(root / "agents-manifest.yaml", manifest_text(fallback_authorities=[declared[role]])
                       if location == "fallback" else manifest_text(profiles=profile))
-                record = records(root)["manifest"]
-                self.assertEqual("FAILED", record["status"], record)
-                self.assertIn("mandatory foundation", "\n".join(record["errors"]), record)
+                assert_failed(self, records(root)["manifest"], "mandatory foundation")
 
+
+    def test_orchestration_contract_defects_fail_the_foundations(self):
+        cases = {"```orchestration-contract": ("```json", "exactly one closed orchestration-contract fenced block"),
+                 '"version": 3': ('"version": 3, "version": 3', "contract contains duplicate JSON key: version"),
+                 '"max_uses": 1': ('"max_uses": 2', "critical correction max_uses must be exactly one"),
+                 '"entry_state": "PLAN"': ('"entry_state": "EXECUTE"', "contains unreachable states: MAIN_USER_CONFIRMATION, PLAN, PRINCIPLE_REVIEW"),
+                 '"mutable_roles": ["EXECUTION_AGENT"]': ('"mutable_roles": ["EXECUTION_AGENT", "REVIEW_AGENT"]',
+                                                          "state_roles.FINAL_REVIEW must not include mutable role(s): REVIEW_AGENT")}
+        for anchor, (replacement, expected) in cases.items():
+            with self.subTest(anchor=anchor), temp_root() as root:
+                governance_fixture(root)
+                owner = root / "Orchestration.md"
+                write(owner, owner.read_text(encoding="utf-8").replace(anchor, replacement, 1))
+                self.assert_foundation_failure(root)
+                self.assertIn(expected, "\n".join(records(root)["governance"]["errors"]))

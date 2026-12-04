@@ -1,7 +1,6 @@
 import json
 import logging
 from datetime import datetime, timezone
-from pathlib import Path
 
 from x_runtime import media_lines, merge_includes, metrics_line, tweet_text, x_get
 
@@ -19,18 +18,16 @@ FIELDS = {"max_results": "100",
 MAX_RATE_LIMIT_RETRIES = 5
 
 
-def fetch_current_user(token: str) -> tuple[str, str]:
+def fetch_current_user(token):
     data = x_get(token, "https://api.twitter.com/2/users/me", label="User lookup",
                  **dict.fromkeys(("exhausted", "auth", "failed"), "Failed to get user info ({status}): {summary}"))
     return data["data"]["id"], data["data"]["username"]
 
 
-def fetch_bookmarks(user_id: str, token: str, since: datetime) -> tuple[list[dict], dict[str, dict]]:
+def fetch_bookmarks(user_id, token, since):
     url = f"https://api.x.com/2/users/{user_id}/bookmarks"
     params = dict(FIELDS)
-    all_tweets = []
-    includes = {}
-    page = 0
+    all_tweets, includes, page = [], {}, 0
     logger.info("Fetching bookmarks since %s...", since.strftime("%Y-%m-%d"))
     while True:
         data = x_get(token, url, params, label="Bookmark fetch", max_retries=MAX_RATE_LIMIT_RETRIES,
@@ -50,7 +47,7 @@ def fetch_bookmarks(user_id: str, token: str, since: datetime) -> tuple[list[dic
     return all_tweets, includes
 
 
-def save_bookmarks(output_dir: Path, enriched, since: datetime, *, days_back: int) -> None:
+def save_bookmarks(output_dir, enriched, since, *, days_back):
     timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
     json_path = output_dir / f"bookmarks_{timestamp}.json"
     payload = {"fetched_at": datetime.now(timezone.utc).isoformat(), "since": since.isoformat(),

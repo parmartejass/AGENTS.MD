@@ -3,19 +3,18 @@ import sys
 import unittest
 
 import scripts.check_governance_core as GOVERNANCE_CORE
-from scripts.check_governance_core._test_support import REPOSITORY_ROOT, docs_fixture, docs_result, temp_root
+from scripts.check_governance_core._test_support import README_BASE, REPOSITORY_ROOT, assert_failed, docs_fixture, docs_result, temp_root
 
 
 PACKAGE = GOVERNANCE_CORE.__name__
-README_BASE = "# Fixture\n\nAGENTS.md docs/project/project_index.md\n\n## Checks\n"
 
 
-def launch(*arguments: str) -> subprocess.CompletedProcess[str]:
+def launch(*arguments):
     return subprocess.run([sys.executable, "-B", "-m", PACKAGE, *arguments], cwd=REPOSITORY_ROOT, capture_output=True,
                           text=True, timeout=120)
 
 
-def project_docs_result(readme: str) -> dict:
+def project_docs_result(readme):
     with temp_root() as root:
         docs_fixture(root, readme)
         return docs_result(root, mode="project_docs")
@@ -39,7 +38,5 @@ class GovernanceCoreCliContractTests(unittest.TestCase):
         self.assertEqual("PASSED", result["status"], result)
         for line in (f"`{PACKAGE}` is the API.\n", f"python3 -B -m {PACKAGE}.private_module\n"):
             with self.subTest(line=line):
-                result = project_docs_result(README_BASE + line)
-                self.assertEqual("FAILED", result["status"], result)
-                self.assertIn("governance-core launcher", "\n".join(result["errors"]), result)
+                assert_failed(self, project_docs_result(README_BASE + line), "governance-core launcher")
 

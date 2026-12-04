@@ -1,11 +1,10 @@
 import re
-from dataclasses import dataclass
+from collections import namedtuple
 from pathlib import Path
 
-from scripts.check_governance_core._documents import (
-    AGENTS_DOCS_ROOT, CONSTITUTION_PATH, ORCHESTRATION_PATH, DocumentStore, MarkdownDocument, router_filename)
-from scripts.check_governance_core._inventory import RepositoryInventory
+from scripts.check_governance_core._documents import (AGENTS_DOCS_ROOT, CONSTITUTION_PATH, ORCHESTRATION_PATH, router_filename)
 from scripts.check_governance_core._manifest import MANIFEST_PATH
+from scripts.check_governance_core._orchestration import validate_orchestration_contract
 
 
 ROOT_AUTHORITIES = (CONSTITUTION_PATH, ORCHESTRATION_PATH)
@@ -17,19 +16,11 @@ _FOUNDATION_ROLES = frozenset({"constitution", "orchestration", "coding_principl
 _FOUNDATION_DECLARATION = re.compile(r"([a-z_]+)=([^<>]+)")
 
 
-@dataclass(frozen=True)
-class FoundationContract:
-    roles: dict[str, str]
-    errors: tuple[str, ...]
+FoundationContract = namedtuple("FoundationContract", "roles errors")
 
 
-def _readable(governance_root: Path, value: str, store: DocumentStore, inventory: RepositoryInventory) -> str | None:
-    path, error = inventory.declared(governance_root, value)
-    return store.read_text(path)[1] if path else error
-
-
-def governance_contract_errors(governance_root: Path, store: DocumentStore, inventory: RepositoryInventory) -> tuple[str, ...]:
-    document, error = inventory.read_markdown(store, governance_root / CONSTITUTION_PATH)
+def governance_contract_errors(governance_root, store, inventory):
+    document, error = inventory.read(store.markdown, governance_root / CONSTITUTION_PATH)
     if document is None:
         return (error or "",)
     declared, marker_errors = document.markers("orchestration-authority:")
@@ -37,19 +28,17 @@ def governance_contract_errors(governance_root: Path, store: DocumentStore, inve
         return ("AGENTS.md must contain exactly one operative orchestration-authority marker",)
     if declared[0] != ORCHESTRATION_PATH:
         return (f"AGENTS.md orchestration authority must be exactly {ORCHESTRATION_PATH}",)
-    error = _readable(governance_root, ORCHESTRATION_PATH, store, inventory)
-    return (error,) if error else ()
+    text, error = inventory.read(store.read_text, governance_root / ORCHESTRATION_PATH)
+    return (error or "",) if text is None else tuple(validate_orchestration_contract(text))
 
 
-def _foundation_declarations(document: MarkdownDocument) -> tuple[dict[str, str], list[str]]:
-    """Parse only the AGENTS-owned membership schema; paths have no defaults."""
-
+def _foundation_declarations(document):
     prefix = "AGENTS.md Mandatory Foundations: "
     section = document.section("Mandatory Foundations", level=2)
     if section is None:
         return {}, [prefix + "restore exactly one canonical owner section"]
 
-    def declarations(source: MarkdownDocument) -> tuple[list[str], tuple[tuple[str, ...], tuple[str, ...]]]:
+    def declarations(source):
         lines = [line for _number, line in source.operative_lines if not line.lstrip().startswith(">")]
         versions = [line for line in lines if line.lstrip().startswith("foundation_contract_version")]
         return versions, source.markers("foundation-authority:")
@@ -61,8 +50,7 @@ def _foundation_declarations(document: MarkdownDocument) -> tuple[dict[str, str]
     if versions != ["foundation_contract_version: 1"]:
         errors.append(prefix + "declare exactly one supported foundation_contract_version: 1")
     errors.extend(prefix + error for error in marker_errors)
-    declared = {}
-    seen_paths = set()
+    declared, seen_paths = {}, set()
     for value in values:
         marker = _FOUNDATION_DECLARATION.fullmatch(value)
         if marker is None:
@@ -78,15 +66,13 @@ def _foundation_declarations(document: MarkdownDocument) -> tuple[dict[str, str]
         if path.casefold() in seen_paths:
             errors.append(prefix + f"duplicate foundation path: {path}")
         seen_paths.add(path.casefold())
-    missing = sorted(_FOUNDATION_ROLES - declared.keys())
-    if missing:
+    if missing := sorted(_FOUNDATION_ROLES - declared.keys()):
         errors.append(prefix + "missing required foundation role(s): " + ", ".join(missing))
     return ({} if errors else declared), errors
 
 
-def resolve_foundations(governance_root: Path, store: DocumentStore, inventory: RepositoryInventory,
-                        contract_errors: tuple[str, ...]) -> FoundationContract:
-    document, error = inventory.read_markdown(store, governance_root / CONSTITUTION_PATH)
+def resolve_foundations(governance_root, store, inventory, contract_errors):
+    document, error = inventory.read(store.markdown, governance_root / CONSTITUTION_PATH)
     if contract_errors or document is None:
         return FoundationContract({}, contract_errors or (error or "",))
     declared, errors = _foundation_declarations(document)
@@ -98,15 +84,13 @@ def resolve_foundations(governance_root: Path, store: DocumentStore, inventory: 
         if Path(value).suffix.lower() != ".md":
             errors.append(f"AGENTS.md foundation {role} must identify a Markdown file: {value}")
             continue
-        error = _readable(governance_root, value, store, inventory)
-        if error:
+        path, error = inventory.declared(governance_root, value)
+        if error := store.read_text(path)[1] if path else error:
             errors.append(f"AGENTS.md foundation {role}: {error}")
     return FoundationContract({} if errors else declared, tuple(errors))
 
 
-def _validate_principles(document: MarkdownDocument) -> list[str]:
-    """Check the AGENTS-owned shape, without asserting exact text or compliance."""
-
+def _validate_principles(document):
     prefix = "AGENTS.md Fundamental Principles: "
     section = document.section(_PRINCIPLES_TITLE, level=2)
     if section is None:
@@ -129,7 +113,7 @@ def _validate_principles(document: MarkdownDocument) -> list[str]:
     operative = {number for number, _line in document.operative_lines}
     if any(number not in operative and lines[number - 1].strip() for number in range(start + 1, end)):
         return [prefix + "restore operative headings and paragraphs; code examples cannot define principles"]
-    body = re.sub(r"^\s*\n|\n\s*$", "", "\n".join(lines[start:end - 1]))  # drop blank edge lines only
+    body = re.sub(r"^\s*\n|\n\s*$", "", "\n".join(lines[start:end - 1]))
     parts = re.split(r"\n(?:[ \t]*\n)+", body)
     expected = list(range(first, last + 1))
     if len(parts) != len(expected) * 2:
@@ -142,9 +126,8 @@ def _validate_principles(document: MarkdownDocument) -> list[str]:
     return []
 
 
-def check_governance(governance_root: Path, store: DocumentStore, inventory: RepositoryInventory,
-                     contract_errors: tuple[str, ...], foundations: FoundationContract) -> list[str]:
-    document, error = inventory.read_markdown(store, governance_root / CONSTITUTION_PATH)
+def check_governance(governance_root, store, inventory, contract_errors, foundations):
+    document, error = inventory.read(store.markdown, governance_root / CONSTITUTION_PATH)
     errors = list(contract_errors) or ([error or ""] if document is None else _validate_principles(document))
     agents_router = (AGENTS_DOCS_ROOT / router_filename(AGENTS_DOCS_ROOT.name)).as_posix()
     errors += [f"Missing governance authority surface: {required}" for required in (MANIFEST_PATH, agents_router)

@@ -33,12 +33,11 @@ class PublicApiContractTests(unittest.TestCase):
                 governance_fixture(root)
                 agents = root / "AGENTS.md"
                 write(agents, agents.read_text(encoding="utf-8").replace(source, value))
-                request = {"repo_root": str(root), "governance_root": str(root)}
                 record = records(root)["governance"]
                 valid = name.startswith("valid")
                 self.assertEqual(valid, record["status"] == "PASSED", record)
                 self.assertEqual(valid, not any("Fundamental Principles" in error for error in record["errors"]), record)
-                self.assertEqual(["AGENTS.md", "Orchestration.md"], resolve_documents(request)["documents"])
+                self.assertEqual(["AGENTS.md", "Orchestration.md"], resolve_documents({"repo_root": str(root), "governance_root": str(root)})["documents"])
 
     def test_public_failure_envelopes_preserve_status_diagnostics_and_order(self):
         root_cases = (({"repo_root": 42}, "repo_root must be a path string, Path, or null"),
@@ -64,7 +63,7 @@ class PublicApiContractTests(unittest.TestCase):
                     f"scripts.check_governance_core._api.{provider}", side_effect=exception):
                     self._assert_failure_envelope(function({}), function, status, error)
 
-    def _assert_failure_envelope(self, result, function, status, error) -> None:
+    def _assert_failure_envelope(self, result, function, status, error):
         keys = ("checks", "planned", "eligible", "executed", "skipped", "failed") if function is run_checks else ("documents",)
         expected = {"api_version": 1, "status": status, **{key: [] for key in keys}, "errors": [error]}
         if function is run_checks:
@@ -73,9 +72,8 @@ class PublicApiContractTests(unittest.TestCase):
         self.assertEqual(list(expected), list(result))
 
     def test_handler_exception_preserves_work_universe(self):
-        root = REPOSITORY_ROOT
         with patch("scripts.check_governance_core._engine.validate_manifest", side_effect=RuntimeError("boom")):
-            result = run_checks({"repo_root": str(root), "governance_root": str(root)})
+            result = run_checks({"repo_root": str(REPOSITORY_ROOT), "governance_root": str(REPOSITORY_ROOT)})
         self.assertEqual("FAILED", result["status"])
         self.assertIs(result["planned"], result["eligible"])
         self.assertEqual(sorted(result["planned"]), sorted([*result["executed"], *result["skipped"], *result["failed"]]))

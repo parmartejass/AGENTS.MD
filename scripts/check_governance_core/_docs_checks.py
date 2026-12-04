@@ -1,25 +1,19 @@
 import re
-from pathlib import Path
 
-from scripts.check_governance_core._documents import (AGENTS_DOCS_ROOT, CONSTITUTION_PATH, DOCS_ROOT, PROJECT_DOCS_ROOT,
-    SKILL_FILENAME, DocumentStore, MarkdownDocument, declared_doc_types, frontmatter, primary_leaf_filename,
-    router_filename, router_targets)
-from scripts.check_governance_core._inventory import RepositoryInventory, canonical_relative
+from scripts.check_governance_core._documents import (AGENTS_DOCS_ROOT, CONSTITUTION_PATH, DOCS_ROOT, PROJECT_DOCS_ROOT, SKILL_FILENAME, declared_doc_types, frontmatter, primary_leaf_filename, router_filename, router_targets)
+from scripts.check_governance_core._inventory import canonical_relative
 
 
-# Derived from the import identity, so no second hardcoded package name exists.
 _LAUNCHER_REFERENCE = re.compile(rf"(?<![\w-])-m[ \t]+{re.escape(__package__)}(?!\w|\.\w)")
-# Narrow docs modes resolve the docs-policy owner without the foundation declaration (architecture record).
 DOCS_POLICY_PATH = AGENTS_DOCS_ROOT / "governance/documentation/documentation.md"
 
 
-def _physical_lines(text: str) -> int:
+def _physical_lines(text):
     return text.count("\n") + int(bool(text) and not text.endswith("\n"))
 
 
-def _tree_router_errors(store: DocumentStore, entries: tuple, root: Path) -> list[str]:
-    errors = []
-    by_parent = {}
+def _tree_router_errors(store, entries, root):
+    errors, by_parent = [], {}
     for entry in entries:
         by_parent.setdefault(entry.path.parent, []).append(entry)
     for directory in [root, *(entry.path for entry in entries if entry.is_directory and root in entry.path.parents)]:
@@ -50,11 +44,10 @@ def _tree_router_errors(store: DocumentStore, entries: tuple, root: Path) -> lis
 
 
 def check_docs(
-    repo_root: Path,
-    governance_root: Path,
-    store: DocumentStore,
-    inventory: RepositoryInventory,
-) -> tuple[list[str], list[str]]:
+    repo_root, governance_root,
+    store,
+    inventory,
+):
     errors = []
     docs_root = repo_root / DOCS_ROOT
     if not docs_root.is_dir():
@@ -62,7 +55,7 @@ def check_docs(
     markdown_files, markdown_error = inventory.files(repo_root, ".md")
     if markdown_error:
         return [markdown_error], []
-    policy, policy_error = inventory.read_markdown(store, governance_root / DOCS_POLICY_PATH)
+    policy, policy_error = inventory.read(store.markdown, governance_root / DOCS_POLICY_PATH)
     if policy is None:
         errors.append(policy_error or "")
     allowed_doc_types = declared_doc_types(policy.text if policy else "")
@@ -74,7 +67,7 @@ def check_docs(
         text, read_error = store.read_text(path)
         if read_error:
             errors.append(read_error)
-        elif text is not None and limit is not None and _physical_lines(text) > limit:
+        elif limit is not None and _physical_lines(text) > limit:
             errors.append(f"{path}: documentation exceeds owner-declared {limit}-line limit ({_physical_lines(text)} physical lines)")
 
     entries, inventory_error = inventory.tree_entries(docs_root)
@@ -89,7 +82,7 @@ def check_docs(
         if read_error:
             errors.append(read_error)
             continue
-        header = frontmatter(text or "")
+        header = frontmatter(text)
         for field in ("doc_type", "ssot_owner", "update_trigger"):
             if not header.get(field):
                 errors.append(f"{path}: missing non-empty frontmatter field {field}")
@@ -98,12 +91,11 @@ def check_docs(
     return errors, []
 
 
-def _required_project_paths(policy: MarkdownDocument) -> tuple[tuple[str, ...], list[str]]:
+def _required_project_paths(policy):
     section = policy.section("Required project-doc branches", level=2)
     if section is None:
         return (), ["Docs policy must declare exactly one Required project-doc branches section"]
-    branches = {}
-    errors = []
+    branches, errors = {}, []
     for _number, line in section.operative_lines:
         if not line.strip():
             continue
@@ -118,35 +110,31 @@ def _required_project_paths(policy: MarkdownDocument) -> tuple[tuple[str, ...], 
             branches[value.casefold()] = value
     if not branches:
         errors.append("Docs policy must declare at least one required project branch")
-    project = PROJECT_DOCS_ROOT
-    paths = [(project / router_filename(project.name)).as_posix()]
+    paths = [(PROJECT_DOCS_ROOT / router_filename(PROJECT_DOCS_ROOT.name)).as_posix()]
     for branch in branches.values():
-        paths.extend((project / branch / name).as_posix() for name in (router_filename(branch), primary_leaf_filename(branch)))
+        paths.extend((PROJECT_DOCS_ROOT / branch / name).as_posix() for name in (router_filename(branch), primary_leaf_filename(branch)))
     return (() if errors else tuple(paths)), errors
 
 
 def check_project_docs(
-    repo_root: Path,
-    governance_root: Path,
-    store: DocumentStore,
-    inventory: RepositoryInventory,
-) -> list[str]:
-    errors = []
+    repo_root, governance_root,
+    store,
+    inventory,
+):
     docs_root = repo_root / DOCS_ROOT
     _markdown_files, markdown_error = inventory.files(docs_root, ".md")
     if markdown_error:
         return [markdown_error]
-    policy, policy_error = inventory.read_markdown(store, governance_root / DOCS_POLICY_PATH)
+    policy, policy_error = inventory.read(store.markdown, governance_root / DOCS_POLICY_PATH)
     if policy is None:
         return [policy_error or ""]
-    required, declaration_errors = _required_project_paths(policy)
-    errors.extend(declaration_errors)
+    required, errors = _required_project_paths(policy)
     for relative in required:
         _path, error = inventory.validate_file(repo_root / relative)
         if error:
             errors.append(f"Missing or invalid required project doc: {relative}: {error}")
 
-    readme, readme_error = inventory.read_text(store, repo_root / "README.md")
+    readme, readme_error = inventory.read(store.read_text, repo_root / "README.md")
     if readme is None:
         errors.append(readme_error or "")
     else:
@@ -158,6 +146,6 @@ def check_project_docs(
         if "## Checks" not in readme:
             errors.append("README.md must contain a Checks section")
 
-    if (repo_root / PROJECT_DOCS_ROOT).is_dir():  # the docs snapshot is cached and valid once the Markdown inventory passed
+    if (repo_root / PROJECT_DOCS_ROOT).is_dir():
         errors += _tree_router_errors(store, inventory.tree_entries(docs_root)[0], repo_root / PROJECT_DOCS_ROOT)
     return errors

@@ -55,3 +55,27 @@ Main MUST NOT discover, plan, implement, mutate, review, negotiate, loop, broade
 ## Durable truth and simplicity
 
 Durable capture follows `AGENTS.md` and the documentation jurisdiction. Every assignment uses the simplest complete change at the highest owning authority and prunes duplicate, obsolete, fallback, or wrong-owner surfaces in scope; no role may create a parallel workflow, role taxonomy, review loop, or terminal-state mechanism.
+
+## Checker-readable contract
+
+The block below is the sole machine-readable projection of this file's contract; `state_roles` lists Main-dispatched phase participants only, explorer descendants derive from `delegation`, and structural validation checks declaration shape, outcome partitions, and role/state/plan-field links only.
+
+```orchestration-contract
+{
+"version": 3,
+"roles": {"MAIN": "user communication, dispatch, phase tracking, and terminal decision", "PLANNING_AGENT": "read-only stable ephemeral plan author", "PLAN_REVIEW_AGENT": "read-only independent plan reviewer", "GOVERNANCE_AGENT": "read-only governance-only explorer", "CODE_EXPLORER": "read-only main-code explorer", "REMAINING_SOURCES_EXPLORER": "read-only bounded remaining-sources explorer", "CLARIFICATION_AGENT": "read-only bounded clarification", "EXECUTION_AGENT": "confirmed disjoint mutation owner", "REVIEW_AGENT": "fresh read-only frozen-result reviewer"},
+"read_only_roles": ["MAIN", "PLANNING_AGENT", "PLAN_REVIEW_AGENT", "GOVERNANCE_AGENT", "CODE_EXPLORER", "REMAINING_SOURCES_EXPLORER", "CLARIFICATION_AGENT", "REVIEW_AGENT"],
+"mutable_roles": ["EXECUTION_AGENT"],
+"non_delegating_roles": ["GOVERNANCE_AGENT", "CODE_EXPLORER", "REMAINING_SOURCES_EXPLORER", "CLARIFICATION_AGENT"],
+"fresh_roles": ["PLANNING_AGENT", "PLAN_REVIEW_AGENT", "GOVERNANCE_AGENT", "CODE_EXPLORER", "REMAINING_SOURCES_EXPLORER", "CLARIFICATION_AGENT", "EXECUTION_AGENT", "REVIEW_AGENT"],
+"delegation": {"explorers_per_task": 3, "task_roles": ["PLANNING_AGENT", "PLAN_REVIEW_AGENT", "EXECUTION_AGENT", "REVIEW_AGENT"], "explorer_jurisdictions": {"GOVERNANCE_AGENT": "governance", "CODE_EXPLORER": "main_code", "REMAINING_SOURCES_EXPLORER": "remaining_sources"}},
+"plan": {"format": "yaml", "persistence": "ephemeral_untracked", "required_fields": ["plan_version", "goal", "preserved_user_intent", "in_scope", "out_of_scope", "non_goals", "acceptance_criteria", "authorized_mutations", "side_effects", "execution_assignments", "dependencies", "risks", "failure_conditions", "verification", "done_evidence", "stop_conditions", "authority_application", "prompt_intake"]},
+"message_intake": {"trigger": "USER_MESSAGE", "plan_field": "prompt_intake", "item_outcomes": ["OWNER_UPDATED", "OWNER_CURRENT", "EXCLUDED", "HOLD"], "mutation_outcome": "OWNER_UPDATED", "no_mutation_outcomes": ["OWNER_CURRENT", "EXCLUDED"], "failure_outcome": "HOLD", "phase_roles": {"PLAN": "PLANNING_AGENT", "PRINCIPLE_REVIEW": "PLAN_REVIEW_AGENT", "EXECUTE": "EXECUTION_AGENT", "FINAL_REVIEW": "REVIEW_AGENT"}, "dependent_work_barrier": true, "return_after": {"OWNER_UPDATED": "FINAL_REVIEW", "OWNER_CURRENT": "PRINCIPLE_REVIEW", "EXCLUDED": "PRINCIPLE_REVIEW"}, "failure_terminal": "STOP"},
+"states": ["PLAN", "PRINCIPLE_REVIEW", "MAIN_USER_CONFIRMATION", "EXECUTE", "FINAL_REVIEW", "CRITICAL_CORRECTION", "FINAL_VERIFICATION", "DONE", "STOP"],
+"entry_state": "PLAN",
+"terminal_states": ["DONE", "STOP"],
+"state_roles": {"PLAN": ["MAIN", "PLANNING_AGENT"], "PRINCIPLE_REVIEW": ["MAIN", "PLAN_REVIEW_AGENT", "CLARIFICATION_AGENT"], "MAIN_USER_CONFIRMATION": ["MAIN"], "EXECUTE": ["MAIN", "EXECUTION_AGENT"], "FINAL_REVIEW": ["MAIN", "REVIEW_AGENT"], "CRITICAL_CORRECTION": ["MAIN", "EXECUTION_AGENT"], "FINAL_VERIFICATION": ["MAIN", "REVIEW_AGENT"], "DONE": ["MAIN"], "STOP": ["MAIN"]},
+"transitions": [{"from": "PLAN", "to": ["PRINCIPLE_REVIEW", "STOP"]}, {"from": "PRINCIPLE_REVIEW", "to": ["MAIN_USER_CONFIRMATION", "STOP"]}, {"from": "MAIN_USER_CONFIRMATION", "to": ["EXECUTE", "STOP"]}, {"from": "EXECUTE", "to": ["FINAL_REVIEW", "STOP"]}, {"from": "FINAL_REVIEW", "to": ["DONE", "CRITICAL_CORRECTION", "STOP"]}, {"from": "CRITICAL_CORRECTION", "to": ["FINAL_VERIFICATION", "STOP"]}, {"from": "FINAL_VERIFICATION", "to": ["DONE", "STOP"]}, {"from": "DONE", "to": []}, {"from": "STOP", "to": []}],
+"critical_correction": {"state": "CRITICAL_CORRECTION", "final_verification_state": "FINAL_VERIFICATION", "max_uses": 1, "allowed_finding_classes": ["SECURITY", "SAFETY", "CORRUPTION", "DATA_LOSS", "FUNDAMENTAL_CORRECTNESS"]}
+}
+```

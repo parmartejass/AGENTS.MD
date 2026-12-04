@@ -2,17 +2,14 @@
 API_VERSION = 1
 
 
-def check_result(status: str, errors: list[str], checks: list[dict[str, object]] | None = None,
-    warnings: list[str] | None = None, **roots: str) -> dict[str, object]:
-    """Build the run_checks envelope; the reconciled work universe derives from the check records."""
-
+def check_result(status, errors, checks=None, warnings=None, **roots):
     records = checks or []
-    planned = [str(record["id"]) for record in records]
+    ids = lambda *statuses: [str(record["id"]) for record in records if not statuses or record["status"] in statuses]
+    planned = ids()
     return {"api_version": API_VERSION, "status": status, **roots, "checks": records, "planned": planned, "eligible": planned,
-            "executed": [str(record["id"]) for record in records if record["status"] == "PASSED"], "skipped": [],
-            "failed": [str(record["id"]) for record in records if record["status"] == "FAILED"],
+            "executed": ids("PASSED"), "skipped": [], "failed": ids("FAILED"),
             "errors": errors, "warnings": warnings or []}
 
 
-def document_result(status: str, documents: list[str], errors: list[str]) -> dict[str, object]:
+def document_result(status, documents, errors):
     return {"api_version": API_VERSION, "status": status, "documents": documents, "errors": errors}

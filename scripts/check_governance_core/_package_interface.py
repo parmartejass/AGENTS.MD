@@ -1,32 +1,24 @@
 import ast
-from pathlib import Path
-
-from scripts.check_governance_core._documents import DocumentStore, PythonModule
 
 
-# Native package mechanics per the coding owner table.
+
 PACKAGE_ENTRY = "__init__.py"
 _LAUNCHER = "__main__.py"
 _INTERNAL_MODULE_PREFIXES = ("_", "test")
 
 
-def _is_private(name: str) -> bool:
+def _is_private(name):
     return name.startswith("_") and not (len(name) > 4 and name.endswith("__") and name.startswith("__"))
 
 
-def _bound_public_names(tree: ast.Module) -> set[str]:
+def _bound_public_names(tree):
     names = set()
     for node in tree.body:
         if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
             names.add(node.name)
-        elif isinstance(node, (ast.Assign, ast.AnnAssign, ast.AugAssign)):
-            if isinstance(node, ast.AnnAssign) and node.value is None:
-                continue  # an annotation alone binds nothing, so `from pkg import *` would fail on it
+        elif isinstance(node, (ast.Assign, ast.AnnAssign, ast.AugAssign)) and node.value is not None:
             targets = node.targets if isinstance(node, ast.Assign) else [node.target]
-            for target in targets:
-                for leaf in ast.walk(target):
-                    if isinstance(leaf, ast.Name):
-                        names.add(leaf.id)
+            names.update(leaf.id for target in targets for leaf in ast.walk(target) if isinstance(leaf, ast.Name))
         elif isinstance(node, ast.Import):
             names.update(alias.asname or alias.name.split(".", 1)[0] for alias in node.names)
         elif isinstance(node, ast.ImportFrom) and node.module != "__future__":
@@ -34,7 +26,7 @@ def _bound_public_names(tree: ast.Module) -> set[str]:
     return {name for name in names if not name.startswith("_")}
 
 
-def entry_errors(tree: ast.Module, relative: str) -> list[str]:
+def entry_errors(tree, relative):
     declarations = [node for node in tree.body if isinstance(node, ast.Assign) and len(node.targets) == 1
                     and isinstance(node.targets[0], ast.Name) and node.targets[0].id == "__all__"]
     if len(declarations) != 1:
@@ -51,7 +43,7 @@ def entry_errors(tree: ast.Module, relative: str) -> list[str]:
                      for name in sorted(bound - set(declared))]
 
 
-def _delegated_name(node: ast.stmt) -> str | None:
+def _delegated_name(node):
     call = node.exc if isinstance(node, ast.Raise) else node.value if isinstance(node, ast.Expr) else None
     if isinstance(call, ast.Call) and ast.unparse(call.func) in {"SystemExit", "sys.exit"} and len(call.args) == 1:
         call = call.args[0] if isinstance(call.args[0], ast.Call) else None
@@ -60,10 +52,9 @@ def _delegated_name(node: ast.stmt) -> str | None:
     return call.func.id if isinstance(call, ast.Call) and isinstance(call.func, ast.Name) else None
 
 
-def launcher_errors(tree: ast.Module, relative: str, package: str) -> list[str]:
+def launcher_errors(tree, relative, package):
     error = f"Package launcher must only import and delegate to its package entry under the `__main__` guard: {relative}"
-    entry_members = set()
-    guards = []
+    entry_members, guards = set(), []
     for index, node in enumerate(tree.body):
         if index == 0 and isinstance(node, ast.Expr) and isinstance(node.value, ast.Constant) and isinstance(node.value.value, str):
             continue
@@ -81,8 +72,7 @@ def launcher_errors(tree: ast.Module, relative: str, package: str) -> list[str]:
     return [] if name in entry_members else [error]
 
 
-def _imports(import_nodes: tuple[ast.Import | ast.ImportFrom, ...], path: Path, bases: tuple[Path, ...]
-             ) -> list[tuple[int, Path, str, tuple[str, ...]]]:
+def _imports(import_nodes, path, bases):
     found = []
     for node in import_nodes:
         if isinstance(node, ast.Import):
@@ -99,10 +89,8 @@ def _imports(import_nodes: tuple[ast.Import | ast.ImportFrom, ...], path: Path, 
     return found
 
 
-def deep_import_errors(module: PythonModule, path: Path, bases: tuple[Path, ...], relative: str,
-                       package_dirs: frozenset[Path]) -> list[str]:
-    errors = []
-    reported = set()
+def deep_import_errors(module, path, bases, relative, package_dirs):
+    errors, reported = [], set()
     for line, base, dots, segments in _imports(module.imports, path, bases):
         private_index = next((index for index, segment in enumerate(segments) if _is_private(segment)), None)
         if private_index is None:
@@ -115,10 +103,7 @@ def deep_import_errors(module: PythonModule, path: Path, bases: tuple[Path, ...]
     return errors
 
 
-def interface_errors(path: Path, root: Path, import_bases: tuple[Path, ...], relative: str, store: DocumentStore,
-                     package_dirs: frozenset[Path]) -> list[str]:
-    """Absolute imports resolve against each declared root's parent."""
-
+def interface_errors(path, root, import_bases, relative, store, package_dirs):
     errors = [] if path.name in {PACKAGE_ENTRY, _LAUNCHER} or path.stem.startswith(_INTERNAL_MODULE_PREFIXES) else [
         f"Python module inside a package must be a private `_` module or a `test*` module: {relative}"]
     text, read_error = store.read_text(path)

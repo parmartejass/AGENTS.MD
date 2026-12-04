@@ -14,13 +14,12 @@ OWNED = "docs/agents/owned.md"
 
 def load_consumer():
     spec = importlib.util.spec_from_file_location("governance_research_contract_test", SCRIPT)
-    assert spec is not None and spec.loader is not None
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
 
 
-def write(path: Path, text: str) -> None:
+def write(path, text):
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("w", encoding="utf-8", newline="") as handle:
         handle.write(text)
@@ -28,14 +27,14 @@ def write(path: Path, text: str) -> None:
 
 class AutoresearchConsumerTests(unittest.TestCase):
     @classmethod
-    def setUpClass(cls) -> None:
+    def setUpClass(cls):
         cls.consumer = load_consumer()
 
-    def setUp(self) -> None:
+    def setUp(self):
         self.consumer.governance_file_set.cache_clear()
 
     @contextlib.contextmanager
-    def corpus(self, heading: str = "# Owned Topic\n", **patches):
+    def corpus(self, heading="# Owned Topic\n", **patches):
         with tempfile.TemporaryDirectory() as temp, contextlib.ExitStack() as stack:
             root = Path(temp)
             write(root / OWNED, heading)

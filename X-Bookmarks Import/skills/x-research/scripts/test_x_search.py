@@ -15,15 +15,12 @@ class UsageError(ValueError):
 
 
 def isolated_cli():
-    runtime = Mock(UsageError=UsageError)  # every imported runtime name resolves to an isolated mock
+    runtime = Mock(UsageError=UsageError)
     runtime.search_recent.side_effect = AssertionError("network must remain isolated")
     namespace = {"__file__": str(SOURCE), "__name__": "isolated_x_search"}
-    original_path = sys.path[:]
-    try:
-        with patch.dict(sys.modules, {"x_runtime": runtime}), patch.dict(os.environ, {"X_BEARER_TOKEN": "test-token"}, clear=True):
-            exec(compile(SOURCE.read_bytes(), str(SOURCE), "exec"), namespace)
-    finally:
-        sys.path[:] = original_path
+    with (patch.dict(sys.modules, {"x_runtime": runtime}), patch.dict(os.environ, {"X_BEARER_TOKEN": "test-token"}, clear=True),
+          patch.object(sys, "path", sys.path[:])):
+        exec(compile(SOURCE.read_bytes(), str(SOURCE), "exec"), namespace)
     namespace["search"] = Mock(return_value=([{"id": "synthetic"}], {}))
     namespace["enrich"] = Mock(return_value=RESULT)
     return namespace, runtime

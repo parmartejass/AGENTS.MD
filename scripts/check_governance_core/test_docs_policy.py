@@ -6,7 +6,7 @@ from time import perf_counter
 from scripts.check_governance_core._docs_checks import _required_project_paths, check_docs
 from scripts.check_governance_core._documents import DocumentStore, parse_markdown, primary_leaf_filename, router_filename
 from scripts.check_governance_core._inventory import RepositoryInventory
-from scripts.check_governance_core._test_support import (REPOSITORY_ROOT, docs_fixture, docs_result, live_principles_section,
+from scripts.check_governance_core._test_support import (REPOSITORY_ROOT, assert_failed, docs_fixture, docs_result, live_principles_section,
     temp_root, write)
 
 
@@ -15,14 +15,13 @@ class DocsPolicyTests(unittest.TestCase):
         target_ms = int(re.search(r"within ([0-9]+) milliseconds", live_principles_section()).group(1))
         started = perf_counter()
         result = check_docs(REPOSITORY_ROOT, REPOSITORY_ROOT, DocumentStore(), RepositoryInventory(REPOSITORY_ROOT))
-        elapsed_ms = (perf_counter() - started) * 1000  # cold store and inventory; reporting and runner setup are uninstrumented
+        elapsed_ms = (perf_counter() - started) * 1000
         logging.getLogger(__name__).warning("FP-03 operation=docs_check target_ms=%s elapsed_ms=%.1f outcome=%s",
                                             target_ms, elapsed_ms, "UNMET" if elapsed_ms > target_ms else "MET")
         self.assertEqual(([], []), result)
 
     def test_every_markdown_location_obeys_the_owner_boundary(self):
-        locations = ("guide.MD", ".hidden/docs/agents/template.md")
-        for relative in locations:
+        for relative in ("guide.MD", ".hidden/docs/agents/template.md"):
             with self.subTest(relative=relative), temp_root() as root:
                 _policy, limit = docs_fixture(root)
                 path = root / relative
@@ -41,9 +40,7 @@ class DocsPolicyTests(unittest.TestCase):
             with self.subTest(replacement=replacement), temp_root() as root:
                 policy, _limit = docs_fixture(root)
                 write(policy, re.sub(r"(?m)^documentation_line_limit: .+$", replacement, policy.read_text(encoding="utf-8")))
-                result = docs_result(root)
-                self.assertEqual("FAILED", result["status"], result)
-                self.assertIn("exactly one positive documentation_line_limit", "\n".join(result["errors"]), result)
+                assert_failed(self, docs_result(root), "exactly one positive documentation_line_limit")
 
     def test_required_branches_and_optional_agency_references(self):
         with temp_root() as root:
@@ -57,9 +54,7 @@ class DocsPolicyTests(unittest.TestCase):
                 target = root / relative
                 saved = target.read_bytes()
                 target.unlink()
-                result = docs_result(root, mode="project_docs")
-                self.assertEqual("FAILED", result["status"], result)
-                self.assertIn(relative, "\n".join(result["errors"]), result)
+                assert_failed(self, docs_result(root, mode="project_docs"), relative)
                 write(target, saved)
 
     def test_invalid_required_branch_declarations_fail_without_tracebacks(self):
@@ -72,8 +67,7 @@ class DocsPolicyTests(unittest.TestCase):
                 value = re.sub(r"(?ms)^## Required project-doc branches\n.*?(?=^## )", "## Required project-doc branches\n" + body + "\n\n", value)
                 write(policy, value)
                 result = docs_result(root, mode="project_docs")
-                self.assertEqual("FAILED", result["status"], result)
-                self.assertIn("Docs policy", "\n".join(result["errors"]), result)
+                assert_failed(self, result, "Docs policy")
                 self.assertNotIn("unexpectedly", "\n".join(result["errors"]), result)
 
     def test_docs_check_rejects_dead_router_target_and_invalid_doc_type(self):
@@ -82,8 +76,8 @@ class DocsPolicyTests(unittest.TestCase):
             write(root / "docs/docs_index.md", "# Docs\n\n- [docs](docs.md) - docs. Required when: reading docs.\n- [ghost](ghost.md) - ghost. Required when: reading ghost.\n")
             write(root / "docs/docs.md", "---\ndoc_type: nonsense\nssot_owner: owner\nupdate_trigger: changes\n---\n\n# Docs\n")
             errors, _warnings = check_docs(root, root, DocumentStore(), RepositoryInventory(root))
-            self.assertIn("ghost.md", "\n".join(errors), errors)
-            self.assertIn("unsupported doc_type", "\n".join(errors), errors)
+            self.assertIn("ghost.md", "\n".join(errors))
+            self.assertIn("unsupported doc_type", "\n".join(errors))
         self.assertEqual(("guide_index.md", "evidence.md", "x.md"),
                          (router_filename("01-guide"), primary_leaf_filename("2026-01-02-run"), primary_leaf_filename("x")))
 

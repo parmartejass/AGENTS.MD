@@ -2,16 +2,14 @@ import ast
 import tokenize
 from pathlib import Path
 
-from scripts.check_governance_core._documents import DocumentStore
 from scripts.check_governance_core import _inventory
 
 
-_REVIEWED_POPEN = Path(_inventory.__file__).resolve()  # its git capture: bounded read, timer kill, context reap
+_REVIEWED_POPEN = Path(_inventory.__file__).resolve()
 _TIMED_CALLS = {"run", "call", "check_call", "check_output"}
-Issue = tuple[Path, int, int, str, str, str]
 
 
-def _literalish(value: ast.expr | None) -> bool:
+def _literalish(value):
     return (value is None or isinstance(value, ast.Constant)
             or isinstance(value, ast.Tuple) and all(_literalish(item) for item in value.elts)
             or isinstance(value, (ast.List, ast.Set)) and not value.elts
@@ -20,7 +18,7 @@ def _literalish(value: ast.expr | None) -> bool:
             and not value.args and not value.keywords)
 
 
-def _file_open(node: ast.Call) -> bool:
+def _file_open(node):
     if isinstance(node.func, ast.Name):
         return node.func.id == "open"
     return isinstance(node.func, ast.Attribute) and node.func.attr == "open" and (
@@ -29,28 +27,27 @@ def _file_open(node: ast.Call) -> bool:
 
 
 class _Visitor(ast.NodeVisitor):
-    def __init__(self, path: Path, imports: tuple[ast.Import | ast.ImportFrom, ...]) -> None:
+    def __init__(self, path, imports):
         self.path = path
         self.modules = {"subprocess"} | {alias.asname or alias.name for node in imports if isinstance(node, ast.Import)
                                          for alias in node.names if alias.name == "subprocess"}
         self.functions = {alias.asname or alias.name: alias.name for node in imports
                           if isinstance(node, ast.ImportFrom) and node.module == "subprocess"
                           for alias in node.names if alias.name in _TIMED_CALLS | {"Popen"}}
-        self.issues: list[Issue] = []
-        self.context_calls: set[int] = set()
+        self.issues, self.context_calls = [], set()
 
-    def _add(self, node: ast.AST, severity: str, rule: str, message: str) -> None:
+    def _add(self, node, severity, rule, message):
         self.issues.append((self.path, int(getattr(node, "lineno", 1)), int(getattr(node, "col_offset", 0)) + 1,
                             severity, rule, message))
 
-    def visit_With(self, node: ast.With | ast.AsyncWith) -> None:
+    def visit_With(self, node):
         for item in node.items:
             self.context_calls.update(id(value) for value in ast.walk(item.context_expr) if isinstance(value, ast.Call))
         self.generic_visit(node)
 
     visit_AsyncWith = visit_With
 
-    def visit_ExceptHandler(self, node: ast.ExceptHandler) -> None:
+    def visit_ExceptHandler(self, node):
         if node.type is None:
             return self._add(node, "ERROR", "BARE_EXCEPT", "Bare except hides failures.")
         if isinstance(node.type, ast.Name) and node.type.id in {"Exception", "BaseException"}:
@@ -63,7 +60,7 @@ class _Visitor(ast.NodeVisitor):
                 return self._add(node, "WARN", "EXCEPT_RETURN_LITERAL", "Broad exception returns only a literal sentinel.")
         self.generic_visit(node)
 
-    def visit_Call(self, node: ast.Call) -> None:
+    def visit_Call(self, node):
         if isinstance(node.func, ast.Name) and node.func.id == "print":
             self._add(node, "ERROR", "PRINT_CALL", "Use module-level logging; print() is prohibited.")
         if isinstance(node.func, ast.Attribute) and isinstance(node.func.value, ast.Name) and node.func.value.id in self.modules:
@@ -82,14 +79,13 @@ class _Visitor(ast.NodeVisitor):
         self.generic_visit(node)
 
 
-def _scan(path: Path, store: DocumentStore) -> list[Issue]:
-    # tokenize.open honors PEP 263 encoding cookies.
+def _scan(path, store):
     try:
         with tokenize.open(path) as handle:
             module, syntax_error = store.python_module(path, handle.read())
     except (OSError, UnicodeDecodeError) as exc:
         return [(path, 1, 1, "ERROR", "READ_FAILED", str(exc))]
-    except SyntaxError as exc:  # an invalid encoding cookie fails while opening
+    except SyntaxError as exc:
         module, syntax_error = None, exc
     if module is None:
         error = syntax_error or SyntaxError("unparseable")
@@ -99,7 +95,7 @@ def _scan(path: Path, store: DocumentStore) -> list[Issue]:
     return visitor.issues
 
 
-def _format(issue: Issue, root: Path) -> str:
+def _format(issue, root):
     path, line, column, _severity, rule, message = issue
     try:
         shown = path.resolve().relative_to(root.resolve()).as_posix()
@@ -108,8 +104,7 @@ def _format(issue: Issue, root: Path) -> str:
     return f"{shown}:{line}:{column} {rule} {message}"
 
 
-def check_python_safety(root: Path, inventory: _inventory.RepositoryInventory, store: DocumentStore, *,
-                        fail_on_warnings: bool) -> tuple[list[str], list[str]]:
+def check_python_safety(root, inventory, store, *, fail_on_warnings):
     files, inventory_error = inventory.files(root, ".py")
     if inventory_error:
         return [inventory_error], []

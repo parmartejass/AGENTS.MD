@@ -1,6 +1,5 @@
-from dataclasses import dataclass
+from collections import namedtuple
 from pathlib import Path
-from typing import Callable
 
 from scripts.check_governance_core._docs_checks import check_docs, check_project_docs
 from scripts.check_governance_core._documents import AGENTS_DOCS_ROOT, DOCS_ROOT, DocumentStore, routed_markdown_corpus
@@ -14,31 +13,17 @@ from scripts.check_governance_core._repository_checks import check_repository
 from scripts.check_governance_core._results import check_result, document_result
 
 
-# <governance root>/<declared source root>/<package>: the import root is the governance root.
 DEFAULT_GOVERNANCE_ROOT = Path(__file__).resolve().parents[2]
 
 
-@dataclass(frozen=True)
-class CheckContext:
-    repo_root: Path
-    governance_root: Path
-    store: DocumentStore
-    inventory: RepositoryInventory
-    contract_errors: tuple[str, ...]
-    foundations: FoundationContract
-    strict_safety: bool
+CheckContext = namedtuple("CheckContext", "repo_root governance_root store inventory contract_errors foundations strict_safety")
 
 
-Check = Callable[[CheckContext], tuple[list[str], list[str]]]
-
-
-def _after_foundations(check: Check) -> Check:
-    """Checks that consume foundation owners report the foundation failure instead of guessing an owner."""
-
+def _after_foundations(check):
     return lambda c: (list(c.foundations.errors), []) if c.foundations.errors else check(c)
 
 
-CHECK_REGISTRY: tuple[tuple[str, Check], ...] = (
+CHECK_REGISTRY = (
     ("governance", lambda c: (check_governance(
         c.governance_root, c.store, c.inventory, c.contract_errors, c.foundations), [])),
     ("manifest", _after_foundations(lambda c: (validate_manifest(
@@ -56,7 +41,7 @@ MODE_CHECKS = {"full": tuple(check_id for check_id, _check in CHECK_REGISTRY), "
                "project_docs": ("project_docs",)}
 
 
-def _resolve_roots(request: dict[str, object]) -> tuple[Path, Path, RepositoryInventory]:
+def _resolve_roots(request):
     governance_value, repo_value = request.get("governance_root"), request.get("repo_root")
     governance_request = Path(str(governance_value)).expanduser() if governance_value else DEFAULT_GOVERNANCE_ROOT
     if repo_value is None and governance_request.name == ".governance":
@@ -70,23 +55,23 @@ def _resolve_roots(request: dict[str, object]) -> tuple[Path, Path, RepositoryIn
     return inventory.repository_root, governance_root, inventory
 
 
-def execute(request: dict[str, object]) -> dict[str, object]:
+def execute(request):
     repo_root, governance_root, inventory = _resolve_roots(request)
     store = DocumentStore()
     selected = MODE_CHECKS[str(request.get("mode", "full"))]
-    inventory.tree_entries(repo_root if "docs" in selected else repo_root / DOCS_ROOT)  # one shared snapshot
+    inventory.tree_entries(repo_root if "docs" in selected else repo_root / DOCS_ROOT)
     full = "governance" in selected
     contract_errors = governance_contract_errors(governance_root, store, inventory) if full else ()
     foundations = resolve_foundations(governance_root, store, inventory, contract_errors) if full else FoundationContract({}, ())
     context = CheckContext(repo_root, governance_root, store, inventory, contract_errors, foundations,
-                           bool(request.get("fail_on_safety_warnings", False)))
+                           bool(request.get("fail_on_safety_warnings")))
     records = []
     for check_id, check in CHECK_REGISTRY:
         if check_id not in selected:
             continue
         try:
             errors, warnings = check(context)
-        except Exception as exc:  # one failing handler reports explicitly; the rest still run
+        except Exception as exc:
             errors, warnings = [f"{check_id} check failed unexpectedly: {type(exc).__name__}: {exc}"], []
         records.append({"id": check_id, "status": "FAILED" if errors else "PASSED", "errors": errors, "warnings": warnings})
     errors = [error for record in records for error in record["errors"]]
@@ -95,11 +80,10 @@ def execute(request: dict[str, object]) -> dict[str, object]:
                         repo_root=str(repo_root), governance_root=str(governance_root))
 
 
-def resolve_documents_request(request: dict[str, object]) -> dict[str, object]:
+def resolve_documents_request(request):
     _repo_root, governance_root, inventory = _resolve_roots(request)
     store = DocumentStore()
-    contract_errors = governance_contract_errors(governance_root, store, inventory)
-    if contract_errors:
+    if contract_errors := governance_contract_errors(governance_root, store, inventory):
         return document_result("FAILED", [], list(contract_errors))
     markdown, error = inventory.files(governance_root / AGENTS_DOCS_ROOT, ".md")
     if error:

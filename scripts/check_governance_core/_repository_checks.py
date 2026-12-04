@@ -1,8 +1,6 @@
 import re
-from pathlib import Path
 
-from scripts.check_governance_core._documents import DOCS_ROOT, DocumentStore
-from scripts.check_governance_core._inventory import RepositoryInventory
+from scripts.check_governance_core._documents import DOCS_ROOT
 
 
 _GENERATED = re.compile(r"(^|/)(__pycache__|\.DS_Store|Thumbs\.db)(/|$)|\.py[co]$", re.IGNORECASE)
@@ -10,8 +8,7 @@ _SECRET = re.compile(r"(^|/)(\.env(?:\.(?:local|dev|prod|test))?|[^/]*(?:token|s
 _CITATION = re.compile("(?:\ue200|îˆ€)(?:cite|entity|image_group)")
 
 
-def check_repository(repo_root: Path, store: DocumentStore, inventory: RepositoryInventory, *,
-                     enforce_tracked_ignored: bool = False) -> list[str]:
+def check_repository(repo_root, store, inventory, *, enforce_tracked_ignored=False):
     tracked, inventory_error = inventory.git_paths(repo_root, "ls-files", "-z")
     if inventory_error:
         return [inventory_error]

@@ -1,7 +1,6 @@
 import argparse
 import logging
 import logging.config
-from collections.abc import Sequence
 
 from scripts.check_governance_core._api import run_checks
 
@@ -9,7 +8,7 @@ from scripts.check_governance_core._api import run_checks
 logger = logging.getLogger(__name__)
 
 
-def _parse_request(argv: Sequence[str]) -> dict[str, object]:
+def _parse_request(argv):
     parser = argparse.ArgumentParser(description="Run the governance-core public validation contract.")
     parser.add_argument("--repo-root")
     parser.add_argument("--governance-root")
@@ -23,8 +22,8 @@ def _parse_request(argv: Sequence[str]) -> dict[str, object]:
             "fail_on_safety_warnings": args.fail_on_safety_warnings}
 
 
-def main(argv: Sequence[str]) -> int:
-    logging.config.dictConfig({"version": 1, "disable_existing_loggers": False,  # per call: a replaced stdout gets the report
+def main(argv):
+    logging.config.dictConfig({"version": 1, "disable_existing_loggers": False,
                                "handlers": {"stdout": {"class": "logging.StreamHandler", "stream": "ext://sys.stdout"}},
                                "loggers": {__name__: {"handlers": ["stdout"], "level": "INFO"}}})
     result = run_checks(_parse_request(argv))
