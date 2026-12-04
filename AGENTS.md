@@ -185,7 +185,7 @@ This section is the sole unconditional foundation-membership owner: version 1 re
 
 ## Delegated Owners (Hard Gates)
 
-Each owner binds its jurisdiction: `docs/agents/governance/` applies to every task, `docs/agents/interfaces/` (external systems) and `docs/agents/playbooks/` (internal design choices) when the task touches their layer. Reading starts at `docs/agents/agents_index.md`; `agents-manifest.yaml` routes Governance Agent authorities; critical concepts MUST stay findable by text search and declared routes.
+Each owner binds its jurisdiction: `docs/agents/governance/` applies to every task, `docs/agents/interfaces/` (external systems) and `docs/agents/playbooks/` (internal design choices) when the task touches their layer. Deeper owners retain all applicable binding duties; manifest profiles only discover sources, and playbook or preference choices exist only where their owner explicitly permits them. Reading starts at `docs/agents/agents_index.md`; `agents-manifest.yaml` routes Governance Agent authorities; critical concepts MUST stay findable by text search and declared routes.
 
 | Gate | Owner |
 | --- | --- |

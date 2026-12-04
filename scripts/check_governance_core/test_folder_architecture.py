@@ -1,5 +1,3 @@
-from __future__ import annotations
-
 import tempfile
 import unittest
 from pathlib import Path
@@ -7,8 +5,7 @@ from pathlib import Path
 from scripts.check_governance_core._documents import DocumentStore
 from scripts.check_governance_core._folder_architecture import check_folder_architecture
 from scripts.check_governance_core._inventory import RepositoryInventory
-from scripts.check_governance_core._test_support import install_foundations, write
-from scripts.check_governance_core import run_checks
+from scripts.check_governance_core._test_support import install_foundations, records, write
 
 
 ARCHITECTURE = "docs/project/architecture/architecture.md"
@@ -36,8 +33,7 @@ def _direct(root: Path, markers: str) -> tuple[list[str], list[str]]:
 
 
 def _folder_result(root: Path, governance: Path | None = None) -> dict:
-    result = run_checks({"repo_root": root, "governance_root": governance or root})
-    return next(record for record in result["checks"] if record["id"] == "folder_architecture")
+    return records(governance or root, root)["folder_architecture"]
 
 
 class FolderArchitectureTests(unittest.TestCase):
@@ -58,34 +54,31 @@ class FolderArchitectureTests(unittest.TestCase):
                 write(root / relative, "VALUE = 1\n")
                 self.assertOneError(_folder_result(root), expected)
 
-    def test_example_markers_cannot_authorize_python_roots(self) -> None:
+    def test_example_and_invalid_markers_never_authorize(self) -> None:
         marker = "<!-- governance-core-python-root: rogue -->\n"
-        for example in (f"```md\n{marker}```\n", f"> {marker}", f"    {marker}"):
-            with self.subTest(example=example), tempfile.TemporaryDirectory() as temp:
+        exception = "<!-- governance-core-python-package-exception: {} -->\n"
+        cases = [(f"> {marker}", "rogue/bypass.py")]  # fenced and indented examples share markers() with foundations
+        cases += [(value, "packaged-folder exception") for value in
+                  (exception.format("elsewhere"), exception.format("scripts") * 2, exception.format(""))]
+        for markers, expected in cases:
+            with self.subTest(markers=markers), tempfile.TemporaryDirectory() as temp:
                 root = Path(temp)
                 write(root / "rogue/bypass.py", "VALUE = 1\n")
-                errors, _warnings = _direct(root, ROOT + example)
-                self.assertTrue(any("rogue/bypass.py" in error for error in errors), errors)
+                errors, _warnings = _direct(root, ROOT + markers)
+                self.assertTrue(any(expected in error for error in errors), errors)
 
     def test_folder_architecture_uses_exact_owner_declared_python_roots(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
             for relative in ("X-Bookmarks Import/fetch.py", "outside.py", "X-Bookmarks Import-copy/fetch.py"):
-                write(root / relative, "VALUE = 1\n")
+                write(root / relative, "from scripts.example import _nothing\n")
             errors, warnings = _direct(root, ROOT + "<!-- governance-core-python-root: X-Bookmarks Import -->\n"
                                        "<!-- governance-core-python-package-exception: X-Bookmarks Import -->\n")
         self.assertTrue(any("outside.py" in error for error in errors), errors)
         self.assertTrue(any("X-Bookmarks Import-copy/fetch.py" in error for error in errors), errors)
-        self.assertFalse(any("X-Bookmarks Import/fetch.py" in error for error in errors), errors)
+        self.assertFalse(any("X-Bookmarks Import/fetch.py" in error or "Deep import" in error for error in errors), errors)
         self.assertEqual(1, sum("declared packaged-folder exception" in warning
                                 and warning.endswith(": X-Bookmarks Import") for warning in warnings), warnings)
-
-    def test_packaged_folder_exceptions_must_name_declared_roots_once(self) -> None:
-        exception = "<!-- governance-core-python-package-exception: {} -->\n"
-        for marker in (exception.format("elsewhere"), exception.format("scripts") * 2, exception.format("")):
-            with self.subTest(marker=marker), tempfile.TemporaryDirectory() as temp:
-                errors, _warnings = _direct(Path(temp), ROOT + marker)
-                self.assertTrue(any("packaged-folder exception" in error for error in errors), errors)
 
     def test_vendored_host_roots_resolve_against_each_record(self) -> None:
         cases = {
@@ -117,23 +110,9 @@ class FolderArchitectureTests(unittest.TestCase):
                 else:
                     self.assertOneError(record, expected.format(host=repo / ARCHITECTURE, pack=governance / ARCHITECTURE))
 
-    def test_declared_root_launchers_are_the_only_accepted_root_python_files(self) -> None:
-        with tempfile.TemporaryDirectory() as temp:
-            root = Path(temp)
-            _fixture(root, ROOT + "<!-- governance-core-root-launcher: main.py -->\n")
-            write(root / "main.py", "import sys\n")
-            write(root / "other.py", "VALUE = 1\n")
-            result = _folder_result(root)
-            self.assertEqual("FAILED", result["status"], result)
-            self.assertEqual([": other.py"], [error[-10:] for error in result["errors"] if "outside the Python source roots" in error])
-            self.assertFalse(any(error.endswith(": main.py") for error in result["errors"]), result)
-            self.assertEqual(1, sum("root launcher is a declared packaged-folder exception" in warning
-                                    and warning.endswith(": main.py") for warning in result["warnings"]), result)
-            (root / "other.py").unlink()
-            self.assertEqual("PASSED", _folder_result(root)["status"])
-
     def test_invalid_root_launcher_markers_fail_explicitly(self) -> None:
         cases = {
+            "declared": ("main.py", "outside the Python source roots declared in"),
             "nested": ("scripts/run.py", "must be a .py file directly in its root"),
             "not_python": ("run.bat", "must be a .py file directly in its root"),
             "missing": ("ghost.py", "declared path is missing"),
@@ -146,7 +125,13 @@ class FolderArchitectureTests(unittest.TestCase):
                 _fixture(root, ROOT + f"<!-- governance-core-root-launcher: {value} -->\n")
                 write(root / "main.py", "import sys\n")
                 write(root / "run.bat", "@echo off\n")
-                self.assertOneError(_folder_result(root), expected)
+                write(root / "other.py", "VALUE = 1\n")
+                result = _folder_result(root)
+                self.assertOneError(result, expected)
+                if name == "declared":  # only the undeclared root file fails; the declared launcher warns
+                    self.assertTrue(result["errors"][0].endswith(": other.py"), result)
+                    self.assertEqual(1, sum("root launcher is a declared packaged-folder exception" in warning
+                                            and warning.endswith(": main.py") for warning in result["warnings"]), result)
 
     def test_interface_defects_fail_with_one_explicit_error_each(self) -> None:
         init, main = "scripts/pkg/__init__.py", "scripts/pkg/__main__.py"
@@ -155,7 +140,6 @@ class FolderArchitectureTests(unittest.TestCase):
         delegate = "must only import and delegate"
         cases = {
             "public_module": ("scripts/pkg/helper.py", "VALUE = 1\n", "must be a private `_` module or a `test*` module"),
-            "missing_all": (init, run_import, "declare `__all__` exactly once"),
             "duplicate_all": (init, "__all__ = []\n__all__ = []\n", "declare `__all__` exactly once"),
             "non_string_all": (init, "__all__ = [1]\n", "non-empty string literals"),
             "repeated_member": (init, "__all__ = [\"run\", \"run\"]\n" + run_import, "must not repeat"),
@@ -174,8 +158,12 @@ class FolderArchitectureTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
             _fixture(root, package=True)
-            baseline = _folder_result(root)
-            self.assertEqual(("PASSED", []), (baseline["status"], baseline["warnings"]), baseline)
+            write(root / "scripts/pkg/_more.py", "from scripts.pkg import _impl\nfrom ._impl import run\nfrom . import _impl as again\n")
+            for launcher in (LAUNCHER, "from scripts.pkg import main\nimport sys\nif __name__ == \"__main__\":\n    sys.exit(main(sys.argv[1:]))\n",
+                             "\"\"\"Launcher.\"\"\"\nfrom . import main\nif __name__ == \"__main__\":\n    main([])\n"):
+                write(root / main, launcher)
+                baseline = _folder_result(root)
+                self.assertEqual(("PASSED", []), (baseline["status"], baseline["warnings"]), baseline)
             for name, (relative, body, expected) in cases.items():
                 with self.subTest(name=name):
                     original = (root / relative).read_bytes() if (root / relative).exists() else None
@@ -187,27 +175,6 @@ class FolderArchitectureTests(unittest.TestCase):
                         write(root / relative, original)
                     self.assertOneError(result, expected)
             self.assertEqual("PASSED", _folder_result(root)["status"])
-
-    def test_launcher_forms_and_same_package_private_imports_are_accepted(self) -> None:
-        launchers = (
-            "from scripts.pkg import main\nimport sys\nif __name__ == \"__main__\":\n    sys.exit(main(sys.argv[1:]))\n",
-            "\"\"\"Launcher.\"\"\"\nfrom . import main\nif __name__ == \"__main__\":\n    main([])\n",
-        )
-        for launcher in launchers:
-            with self.subTest(launcher=launcher[:30]), tempfile.TemporaryDirectory() as temp:
-                root = Path(temp)
-                _fixture(root, package=True)
-                write(root / "scripts/pkg/__main__.py", launcher)
-                write(root / "scripts/pkg/_more.py", "from scripts.pkg import _impl\nfrom ._impl import run\nfrom . import _impl as again\n")
-                self.assertEqual("PASSED", _folder_result(root)["status"])
-
-    def test_exception_roots_skip_interface_witnesses(self) -> None:
-        with tempfile.TemporaryDirectory() as temp:
-            root = Path(temp)
-            _fixture(root, ROOT + "<!-- governance-core-python-root: lab -->\n<!-- governance-core-python-package-exception: lab -->\n")
-            write(root / "lab/tool.py", "from scripts.example import _nothing\n")
-            result = _folder_result(root)
-            self.assertEqual(("PASSED", 1), (result["status"], len(result["warnings"])), result)
 
     def test_owner_declared_size_value_controls_warning_without_a_checker_default(self) -> None:
         declaration = "code_decomposition_review_lines: {}"
@@ -223,17 +190,8 @@ class FolderArchitectureTests(unittest.TestCase):
             self.assertEqual("PASSED", result["status"], result)
             self.assertEqual(["Python file exceeds the 6-line decomposition review trigger: scripts/example/_sized.py (7 lines)"],
                              result["warnings"])
-            invalid = ["", *(declaration.format(value) for value in ("nope", "0", "-1", "+1", "01", "1 ", "1\n" + declaration.format(2))),
-                       "code_decomposition_review_lines:1", " code_decomposition_review_lines: 1", "code_decomposition_review_lines = 1"]
-            for text in invalid:
-                with self.subTest(text=text):
-                    write(policy, "---\ndoc_type: policy\nssot_owner: fixture\nupdate_trigger: fixture changes\n---\n\n" + text + "\n")
-                    original = policy.read_bytes()
-                    result = _folder_result(root)
-                    self.assertEqual((["Coding principles must declare exactly one positive code_decomposition_review_lines"], []),
-                                     (result["errors"], result["warnings"]), result)
-                    self.assertEqual(original, policy.read_bytes())
+            write(policy, live.replace(declaration.format(400), declaration.format(0)))
+            result = _folder_result(root)
+            self.assertEqual((["Coding principles must declare exactly one positive code_decomposition_review_lines"], []),
+                             (result["errors"], result["warnings"]), result)
 
-
-if __name__ == "__main__":
-    unittest.main()

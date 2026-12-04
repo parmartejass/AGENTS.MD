@@ -10,7 +10,7 @@ update_trigger: data-truth ownership, provenance, validation, or routing changes
 - This branch owns project-local data-truth routing and provenance when a project doc is the declared owner; it does not own reusable policy or values that code, config, schemas, or source assets already own.
 
 ## Purpose
-- Record declared project data-truth owners and route consumers to them; non-owner copies of values, mappings, defaults, headers, thresholds, paths, or source data are prohibited.
+- Record declared project data-truth owners and route consumers to them; docs own facts only when declared here or in the referenced owner, fixed truth-kind taxonomies here are prohibited, and non-owner copies of values, mappings, defaults, headers, thresholds, paths, or source data are prohibited.
 
 ## Current Summary
 - No project-owned data-truth cluster is declared in this governance-pack repo; material observations follow `AGENTS.md` Instruction Derivation Gate and the documentation owner.

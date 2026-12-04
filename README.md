@@ -33,6 +33,6 @@ Python 3.11+, from the repository root (the governance and import root) with `-B
 
 `scripts.check_governance_core` is the only supported boundary (`__all__`: `run_checks`, `resolve_documents`, `main`); it is read-only, uses one cached bounded inventory, and runs bounded `git ls-files -z` only for tracked-state rules.
 
-- `run_checks(request)`: optional `repo_root`, `governance_root`, `mode` (`full`, `docs`, `project_docs`), and `fail_on_safety_warnings`; returns `api_version`, `status` (`PASSED`, `FAILED`, or `FAILED_VALIDATION`), ordered check records, reconciled `planned`/`eligible`/`executed`/`skipped`/`failed` IDs, `errors`, and `warnings`.
+- `run_checks(request)`: optional `repo_root`, `governance_root`, `mode` (`full`, `docs`, `project_docs`), and `fail_on_safety_warnings`, never mutating the request; returns `api_version`, `status` (`PASSED`, `FAILED`, or `FAILED_VALIDATION`), ordered check records, reconciled `planned`/`eligible`/`executed`/`skipped`/`failed` IDs, `errors`, and `warnings`.
 - `resolve_documents(request)`: `AGENTS.md`, `Orchestration.md`, then the depth-first Markdown leaves reachable from `docs/agents/agents_index.md`; invalid, escaped, aliased, missing, cyclic, or duplicate topology fails with an empty list.
 - New request fields, modes, check IDs, or output fields are a public-contract change with regression coverage.

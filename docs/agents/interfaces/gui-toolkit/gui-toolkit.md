@@ -16,8 +16,8 @@ baseline:
   exception: none without a recorded supersession naming the verified gap
 ```
 
-- The UI thread never blocks on long work or joins, never calls external systems, and is the only thread that updates widgets, using only drained queue messages.
-- Workers post bounded, coalesced progress, results, and errors to the queue and observe a cancel event through `Event.wait(timeout)`, never `time.sleep`.
-- The drain callback reschedules itself through `after(...)`, stores the identifier, and cancels it on window destroy; `after(ms)` without a callback is prohibited.
-- Stop and close handlers set the cancel event and return immediately; worker joins run off the UI thread on shutdown with a bounded timeout and a recorded result. Shipping without cancellation is prohibited.
-- Scaffold: worker mechanism, queue schema and bounds, drain interval and destroy cancellation, stop mechanism, and cleanup on cancel.
+- The UI thread MUST NOT block on long work or joins or call external systems, and MUST be the only thread that updates widgets, using only drained queue messages.
+- Workers MUST post bounded, coalesced status, progress, results, and errors to the queue without blocking, and MUST observe a cancel event through interruptible `Event.wait(timeout)`, never `time.sleep`.
+- The drain callback MUST reschedule itself through `after(...)`, store the identifier, and cancel it on window destroy; `after(ms)` without a callback is prohibited.
+- Stop and close handlers MUST set the cancel event and return immediately; worker joins MUST run off the UI thread on shutdown with a bounded timeout and a recorded result. Shipping without cancellation is prohibited.
+- Required scaffold: worker mechanism, queue schema and bounds, drain interval and destroy cancellation, stop mechanism, and cleanup on cancel.

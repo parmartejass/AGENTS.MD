@@ -1,5 +1,3 @@
-from __future__ import annotations
-
 import tempfile
 import unittest
 from pathlib import Path
@@ -62,6 +60,3 @@ class DocumentResolutionTests(unittest.TestCase):
                 self.assertEqual(("FAILED", []), (result["status"], result["documents"]), result)
                 self.assertTrue(any(expected in error for error in result["errors"]), result)
 
-
-if __name__ == "__main__":
-    unittest.main()

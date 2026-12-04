@@ -10,18 +10,18 @@ Jurisdiction: defect vocabulary, bias-resistant diagnosis workflow, RCA methods,
 
 ## Vocabulary and biases
 
-- Terms: symptom (where observed), root cause (earliest condition making the symptom inevitable), workaround (avoids the symptom, keeps the cause), patch (root-cause or symptom-level change), regression (failure introduced by the fix), blast radius (impacted modules, workflows, users).
-- Hard gate against premature closure, confirmation bias, anchoring, and recency bias: close only after a disconfirming experiment; one passing run is not evidence.
+- Reports and reviews MUST use these terms without redefinition: symptom (where observed), root cause (earliest condition making the symptom inevitable), workaround (avoids the symptom, keeps the cause), patch (root-cause or symptom-level change), regression (failure introduced by the fix), blast radius (impacted modules, workflows, users).
+- Hard gate against premature closure, confirmation bias, anchoring, and recency bias: closure requires a disconfirming experiment; treating one passing run as evidence, fixing the first plausible cause, or blaming the newest change without evidence is prohibited.
 
 ## RCA workflow
 
-In order, with evidence: define expected vs actual and environment; reproduce; build a minimal deterministic reproduction (MRE); observe; localize the first wrong state; run a disconfirming experiment against a falsifiable hypothesis, one variable at a time; state the upstream root cause; fix at the authority; lock it with a regression test that fails before and passes after; validate system-wide.
+Required in order, recording evidence at each step: define expected vs actual and environment; reproduce; build a minimal deterministic reproduction (MRE); observe; localize the first wrong state; run a disconfirming experiment against a falsifiable hypothesis, one variable at a time; state the upstream root cause; fix at the authority; lock it with a regression test that fails before and passes after; validate system-wide.
 
-Floor: MRE witness, regression test, one disconfirming edge test, one failure-path check, a guard run, and the root-cause uplift record (symptom location, authority fix point, prevention change, error class prevented).
+Required floor: MRE witness, regression test, one disconfirming edge test, one failure-path check, a guard run, and the root-cause uplift record (symptom location, authority fix point, prevention change, error class prevented).
 
 ## RCA methods
 
-For complex defects, in order: 5 Whys (until an authority boundary or a recorded evidence gap); Fishbone (evidenced candidates per category); Pareto (rank measured frequency, severity, or cost); FMEA (rate adjacent failure modes through the Action Priority table, never a multiplied risk number).
+For complex defects, in order: 5 Whys (why/because/evidence rows, each with a concrete log, trace, test, or metric, until an authority boundary or a recorded evidence gap; five is neither required nor sufficient, and the chain MUST branch on more than one sufficient cause); Fishbone (evidenced candidates per category); Pareto (rank measured frequency, severity, or cost); FMEA (rate adjacent failure modes through the Action Priority table, never a multiplied risk number).
 
 ## Scaffold
 

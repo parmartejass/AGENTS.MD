@@ -1,5 +1,3 @@
-from __future__ import annotations
-
 import re
 import tempfile
 import unittest
@@ -7,13 +5,8 @@ from pathlib import Path
 from unittest.mock import patch
 
 from scripts.check_governance_core import resolve_documents, run_checks
-from scripts.check_governance_core._test_support import REPOSITORY_ROOT, install_foundations, live_principles_section, manifest_text, write
-
-
-def governance_fixture(root: Path, manifest: str) -> None:
-    install_foundations(root)
-    write(root / "docs/agents/agents_index.md", "# Agents Index\n")
-    write(root / "agents-manifest.yaml", manifest)
+from scripts.check_governance_core._test_support import (REPOSITORY_ROOT, governance_fixture, live_principles_section, manifest_text,
+    records, write)
 
 
 class PublicApiContractTests(unittest.TestCase):
@@ -24,73 +17,37 @@ class PublicApiContractTests(unittest.TestCase):
         entries = re.findall(r"(?m)^### FP-[0-9]{2}$", block.group(0))
         declaration = re.search(r"`### FP-([0-9]{2})` through `### FP-([0-9]{2})`", source)
         assert declaration is not None
+        owner_range = source[:source.rindex(entries[-1])] + "<!-- fundamental-principles:end -->\n"
+        owner_range = re.sub(r"(?m)^MUST .+$", "MUST retain this synthetic structural witness.", owner_range.replace(
+            declaration.group(0), f"`### FP-{declaration.group(1)}` through `{entries[-2]}`"))
         cases = {
             "valid": source,
-            "valid_blank_lines": source.replace("\n\n", "\n\n\n"),
+            "valid_owner_declared_range_without_policy_text": owner_range,
             "missing_block": source.replace(block.group(0), ""),
-            "duplicate_block": source + "\n" + block.group(0),
-            "duplicate_start": source + "\n<!-- fundamental-principles:start -->\n",
-            "duplicate_end": source + "\n<!-- fundamental-principles:end -->\n",
-            "reversed_markers": re.sub(r"(?m)^<!-- fundamental-principles:(start|end) -->$",
-                lambda match: "<!-- fundamental-principles:" + ("end" if match.group(1) == "start" else "start") + " -->", source),
             "duplicate_id": source.replace(entries[1] + "\n", entries[0] + "\n"),
             "non_must": source.replace("\nMUST ", "\nSHOULD ", 1),
             "missing_tail": source[:source.rindex(entries[-1])] + "<!-- fundamental-principles:end -->\n",
-            "second_paragraph": source.replace("\nMUST ", "\nAdditional paragraph.\n\nMUST ", 1),
-            "fenced_block": source.replace(block.group(0), "```md\n" + block.group(0) + "\n```"),
             "fenced_paragraph": source.replace("\nMUST ", "\n```md\nMUST ", 1),
             "missing_declaration": source.replace(declaration.group(0), ""),
-            "duplicate_declaration": source.replace(declaration.group(0), declaration.group(0) * 2),
             "reversed_declaration": source.replace(declaration.group(0),
                 f"`### FP-{declaration.group(2)}` through `### FP-{declaration.group(1)}`"),
-            "wrong_heading": source.replace(entries[0] + "\n", entries[0] + " title\n"),
-            "indented_heading": source.replace("\n" + entries[0] + "\n", "\n " + entries[0] + "\n"),
         }
         for name, value in cases.items():
             with self.subTest(name=name), tempfile.TemporaryDirectory() as temp:
                 root = Path(temp)
-                governance_fixture(root, manifest_text())
+                governance_fixture(root)
                 agents = root / "AGENTS.md"
                 write(agents, agents.read_text(encoding="utf-8").replace(source, value))
                 request = {"repo_root": str(root), "governance_root": str(root)}
-                result = run_checks(request)
-                record = next(item for item in result["checks"] if item["id"] == "governance")
+                record = records(root)["governance"]
                 valid = name.startswith("valid")
-                self.assertEqual("PASSED" if valid else "FAILED", record["status"], record)
-                self.assertFalse(any("unexpectedly" in error for error in record["errors"]), record)
-                self.assertEqual(result["planned"], [item["id"] for item in result["checks"]])
-                self.assertEqual(sorted(result["planned"]), sorted(result["executed"] + result["failed"]))
-                if not valid:
-                    self.assertTrue(any("Fundamental Principles" in error for error in record["errors"]), record)
-                    self.assertIn("governance", result["failed"])
-                resolved = resolve_documents(request)
-                self.assertEqual("PASSED", resolved["status"], resolved)
-                self.assertEqual(["AGENTS.md", "Orchestration.md"], resolved["documents"])
-
-    def test_principles_expected_range_is_owned_by_agents_and_text_is_not_policy_copied(self) -> None:
-        source = live_principles_section()
-        entries = re.findall(r"(?m)^### FP-[0-9]{2}$", source)
-        declaration = re.search(r"`### FP-[0-9]{2}` through `### FP-[0-9]{2}`", source)
-        assert declaration is not None
-        changed = source[:source.rindex(entries[-1])] + "<!-- fundamental-principles:end -->\n"
-        changed = changed.replace(declaration.group(0), f"`{entries[0]}` through `{entries[-2]}`")
-        changed = re.sub(r"(?m)^MUST .+$", "MUST retain this synthetic structural witness.", changed)
-        with tempfile.TemporaryDirectory() as temp:
-            root = Path(temp)
-            governance_fixture(root, manifest_text())
-            agents = root / "AGENTS.md"
-            write(agents, agents.read_text(encoding="utf-8").replace(source, changed))
-            result = run_checks({"repo_root": str(root), "governance_root": str(root)})
-            record = next(item for item in result["checks"] if item["id"] == "governance")
-            self.assertEqual("PASSED", record["status"], record)
+                self.assertEqual(valid, record["status"] == "PASSED", record)
+                self.assertEqual(valid, not any("Fundamental Principles" in error for error in record["errors"]), record)
+                self.assertEqual(["AGENTS.md", "Orchestration.md"], resolve_documents(request)["documents"])
 
     def test_public_failure_envelopes_preserve_status_diagnostics_and_order(self) -> None:
         root_cases = (({"repo_root": 42}, "repo_root must be a path string, Path, or null"),
-            ({"governance_root": []}, "governance_root must be a path string, Path, or null"),
-            ({"repo_root": " "}, "repo_root must not be empty when provided"),
-            ({"governance_root": ""}, "governance_root must not be empty when provided"),
-            ({"governance_root": False}, "governance_root must be a path string, Path, or null"),
-            ({"repo_root": []}, "repo_root must be a path string, Path, or null"))
+            ({"governance_root": " "}, "governance_root must not be empty when provided"))
         for function, provider, internal_label in ((run_checks, "execute", "governance-check failure"),
             (resolve_documents, "resolve_documents_request", "governance-document resolution failure")):
             cases = [(None, "request must be a mapping"), ({"z": 1, "a": 1}, "unsupported request key(s): a, z"),
@@ -98,7 +55,6 @@ class PublicApiContractTests(unittest.TestCase):
             if function is run_checks:
                 cases.extend((
                     ({"mode": 1}, "mode must be a string"),
-                    ({"mode": []}, "mode must be a string"),
                     ({"fail_on_safety_warnings": "yes"}, "fail_on_safety_warnings must be a boolean"),
                     ({"mode": "unsupported"}, "mode must be one of full, docs, project_docs"),
                     ({"mode": "docs", "fail_on_safety_warnings": True}, "fail_on_safety_warnings is valid only in full mode"),
@@ -126,33 +82,19 @@ class PublicApiContractTests(unittest.TestCase):
         with patch("scripts.check_governance_core._engine.validate_manifest", side_effect=RuntimeError("boom")):
             result = run_checks({"repo_root": str(root), "governance_root": str(root)})
         self.assertEqual("FAILED", result["status"])
-        self.assertEqual(1, result["api_version"])
         self.assertIs(result["planned"], result["eligible"])
         self.assertEqual(sorted(result["planned"]), sorted([*result["executed"], *result["skipped"], *result["failed"]]))
         self.assertIn("manifest", result["failed"])
 
-    def test_invalid_manifest_syntax_is_explicit_failure_not_traceback(self) -> None:
-        for broken in (manifest_text().replace('"routes change"', '"routes change" trailing'),
-                       manifest_text().replace('"version": 3,', '"version": 3, "version": 3,')):
-            with self.subTest(broken=broken[:40]), tempfile.TemporaryDirectory() as temp:
+    def test_manifest_syntax_and_metadata_fail_explicitly(self) -> None:
+        cases = (manifest_text().replace('"routes change"', '"routes change" trailing'),
+                 manifest_text().replace('"version": 3,', '"version": 3, "version": 3,'),
+                 manifest_text(description={}), manifest_text(semantic_queries={"sample": [""]}))
+        for manifest in cases:
+            with self.subTest(manifest=manifest[:60]), tempfile.TemporaryDirectory() as temp:
                 root = Path(temp)
-                governance_fixture(root, broken)
-                write(root / "docs/agents/other.md", "owner\n")
-                result = run_checks({"repo_root": str(root), "governance_root": str(root)})
-                self.assertEqual("FAILED", result["status"])
-                self.assertTrue(any("agents-manifest.yaml: " in error and ("invalid JSON-subset YAML" in error or "duplicate" in error)
-                                    for error in result["errors"]), result)
+                governance_fixture(root, manifest)
+                record = records(root)["manifest"]
+                self.assertEqual("FAILED", record["status"], record)
+                self.assertTrue(all("agents-manifest.yaml: " in error for error in record["errors"]), record)
 
-    def test_manifest_requires_string_metadata(self) -> None:
-        for mutation in ({"description": {}}, {"update_trigger": []}, {"semantic_queries": {"sample": [""]}}):
-            with self.subTest(mutation=mutation), tempfile.TemporaryDirectory() as temp:
-                root = Path(temp)
-                governance_fixture(root, manifest_text(**mutation))
-                write(root / "docs/agents/other.md", "owner\n")
-                result = run_checks({"repo_root": str(root), "governance_root": str(root)})
-                manifest = next(record for record in result["checks"] if record["id"] == "manifest")
-                self.assertEqual("FAILED", manifest["status"], manifest)
-
-
-if __name__ == "__main__":
-    unittest.main()

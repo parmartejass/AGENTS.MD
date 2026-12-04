@@ -27,7 +27,7 @@ update_trigger: repo layout, authority-routing profiles, or validation scripts c
 - `Orchestration.md` -> sole lifecycle authority; the check validates only that it is the declared, readable, canonical file.
 - `agents-manifest.yaml` -> Governance Agent profile and fallback routing only, never task sources or the research corpus; written in the JSON subset of YAML and parsed by the standard-library JSON reader, which rejects duplicate keys.
 - `documentation.md` -> sole line-limit, doc-type, and required-project-branch declarations; `coding.md` -> sole `code_decomposition_review_lines` value for the Python size warning; both fail explicitly when missing.
-- `scripts/check_governance_core/` -> one plain-data public API (`__init__.py` re-exports `__all__`; `__main__.py` only delegates to `main`). Private modules: `_api` (request validation, failure envelopes), `_cli`, `_engine` (registry, modes, roots), `_results`, `_inventory` (one cached bounded tree walk rejecting aliases and noncanonical paths, plus bounded `git ls-files`), `_documents` (Markdown parsing, markers, routed corpus), `_declared_paths`, `_manifest`, `_governance_checks`, `_docs_checks`, `_repository_checks`, `_folder_architecture` with `_package_interface`, `_python_modules` (one shared parse per file), and `_python_safety`.
+- `scripts/check_governance_core/` -> one plain-data public API (`__init__.py` re-exports `__all__`; `__main__.py` only delegates to `main`). Private modules: `_api` (request validation, failure envelopes), `_cli`, `_engine` (registry, modes, roots), `_results`, `_inventory` (one cached bounded tree walk, the sole path validator rejecting aliases and noncanonical paths, plus bounded `git ls-files`), `_documents` (Markdown parsing, markers, routed corpus), `_manifest`, `_governance_checks`, `_docs_checks`, `_repository_checks`, `_folder_architecture` with `_package_interface`, `_python_modules` (one shared parse per file), and `_python_safety`.
 - Root authority order plus `docs/agents/agents_index.md` topology -> the ordered corpus from `resolve_documents`: `AGENTS.md`, `Orchestration.md`, then routed leaves.
 
 ## Modularity witness boundary
@@ -36,7 +36,7 @@ update_trigger: repo layout, authority-routing profiles, or validation scripts c
 
 ## Packaged-folder adoption (agent decisions implementing the 2026-10-03 and 2026-10-04 user decisions)
 - `scripts/` is a declared source root holding only packages; the package runs as `python -m scripts.check_governance_core` without import-path manipulation. A differing host record declares its own roots and exceptions, possibly none.
-- Tests mirror private-module jurisdictions; `_test_support` validates the live repository once per process while the declared foundations keep their file state.
+- Tests mirror private-module jurisdictions; `_test_support` validates the live repository once per process.
 - `X-Bookmarks Import/` is the `SSOT-DEC-001` non-owner workspace and the deferred packaged-folder exception below; its tests live beside the scripts they load.
 
 ## Reserved jurisdictions

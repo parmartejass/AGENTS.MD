@@ -1,5 +1,3 @@
-from __future__ import annotations
-
 import contextlib
 import importlib.util
 import os
@@ -95,6 +93,3 @@ class AutoresearchConsumerTests(unittest.TestCase):
                 self.assertRaises(self.consumer.UsageError)):
                 self.consumer.extract_topics("docs/agents/branch/leaf.md")
 
-
-if __name__ == "__main__":
-    unittest.main()

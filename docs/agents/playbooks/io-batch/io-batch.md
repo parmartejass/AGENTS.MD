@@ -18,10 +18,10 @@ baseline:
 
 ## Rules
 
-- Before mutation, repair, normalization, or removal, record the transformation contract, affected source identities, authorized value changes, and preservation witness; unknown values keep their originals, and an apparent data defect is not authorization.
-- Read and cache only validated required ranges with recorded bounds and invalidation. Batches, chunks, and queues declare memory bounds, concurrency, ordering, timeout, cancellation, and cleanup; a full queue blocks or records an explicit drop; dropping validation or hardcoding owner-owned ranges for speed is prohibited.
-- Each unit of work carries an idempotency key from its input identity (never time, index, or randomness); retries reapply by key, a resume revalidates input identity against the checkpoint (`FAILED_VALIDATION` on change), and witness drift across attempts is corruption.
-- One most-deterministic backend is selected before execution; failure returns a terminal outcome, never a backend switch. Size checks use a configurable tolerance paired with content witnesses such as counts and IDs.
+- Before mutation, repair, normalization, or removal, agents MUST record the transformation contract, affected source identities, authorized value changes, and preservation witness; unknown values MUST keep their originals, and an apparent data defect is not authorization.
+- Only validated required ranges may be read and cached, with recorded bounds and invalidation. Batches, chunks, and queues MUST declare memory bounds, concurrency, ordering, timeout, cancellation, and cleanup; a full queue blocks or records an explicit drop; dropping validation, skipping real-data checks, or hardcoding owner-owned ranges for speed is prohibited.
+- Each unit of work MUST carry an idempotency key from its input identity (never time, index, or randomness); retries reapply by key, a resume revalidates input identity against the checkpoint (`FAILED_VALIDATION` on change), and witness drift across attempts is corruption.
+- One most-deterministic backend MUST be selected before execution; failure returns a terminal outcome, never a backend switch. Size checks MUST use a repo-configurable tolerance paired with content witnesses such as counts and IDs.
 
 ## Scaffold
 

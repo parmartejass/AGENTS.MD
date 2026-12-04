@@ -1,5 +1,3 @@
-from __future__ import annotations
-
 import argparse
 import logging
 import logging.config
@@ -26,23 +24,18 @@ def _parse_request(argv: Sequence[str]) -> dict[str, object]:
 
 
 def main(argv: Sequence[str]) -> int:
-    """Command-line adapter: parse arguments, run the public contract, render the result to stdout."""
-
-    logging.config.dictConfig({  # once per entrypoint call so a replaced stdout receives the report
-        "version": 1, "disable_existing_loggers": False,
-        "formatters": {"message": {"format": "%(message)s"}},
-        "handlers": {"stdout": {"class": "logging.StreamHandler", "stream": "ext://sys.stdout", "formatter": "message"}},
-        "loggers": {__name__: {"handlers": ["stdout"], "level": "INFO"}},
-    })
+    logging.config.dictConfig({"version": 1, "disable_existing_loggers": False,  # per call: a replaced stdout gets the report
+                               "handlers": {"stdout": {"class": "logging.StreamHandler", "stream": "ext://sys.stdout"}},
+                               "loggers": {__name__: {"handlers": ["stdout"], "level": "INFO"}}})
     result = run_checks(_parse_request(argv))
-    for record in result["checks"]:  # type: ignore[union-attr]
+    for record in result["checks"]:
         logger.info("%s: %s", record["id"], record["status"])
         for warning in record["warnings"]:
             logger.warning("WARNING: %s", warning)
         for error in record["errors"]:
             logger.error("ERROR: %s", error)
     if not result["checks"]:
-        for error in result["errors"]:  # type: ignore[union-attr]
+        for error in result["errors"]:
             logger.error("ERROR: %s", error)
     logger.info("Governance core: %s", result["status"])
     return 0 if result["status"] == "PASSED" else 1

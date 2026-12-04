@@ -1,7 +1,6 @@
-from __future__ import annotations
-
 import base64
 import hashlib
+import html
 import json
 import logging
 import secrets
@@ -35,24 +34,19 @@ class _Handler(BaseHTTPRequestHandler):
     error_message: str | None = None
     expected_state: str | None = None
 
-    def do_GET(self) -> None:  # noqa: N802
+    def do_GET(self) -> None:
         query = {key: values[0] for key, values in parse_qs(urlparse(self.path).query).items()}
-        if query.get("error"):
-            _Handler.error_message = query.get("error_description") or query["error"]
-            logger.warning("OAuth callback returned error: %s", _Handler.error_message)
-            return self._write_html(400, f"<h2>Error: {_Handler.error_message}</h2>")
-        if query.get("state") != _Handler.expected_state:
-            _Handler.error_message = "OAuth callback state mismatch."
-            logger.warning("Rejected OAuth callback because state validation failed.")
-            return self._write_html(400, "<h2>Error: invalid state</h2>")
-        if not query.get("code"):
-            _Handler.error_message = "OAuth callback did not include an authorization code."
-            logger.warning("Rejected OAuth callback because code was missing.")
-            return self._write_html(400, "<h2>Error: missing code</h2>")
+        failure = (query.get("error_description") or query["error"] if query.get("error") else
+                   "OAuth callback state mismatch." if query.get("state") != _Handler.expected_state else
+                   "OAuth callback did not include an authorization code." if not query.get("code") else None)
+        if failure:
+            _Handler.error_message = failure
+            logger.warning("Rejected OAuth callback: %s", failure)
+            return self._write_html(400, f"<h2>Error: {html.escape(failure)}</h2>")
         _Handler.code = query["code"]
         self._write_html(200, "<h2>Done! You can close this tab.</h2>")
 
-    def log_message(self, format: str, *args) -> None:  # noqa: A003
+    def log_message(self, format: str, *args) -> None:
         logger.debug("OAuth callback server: " + format, *args)
 
     def _write_html(self, status_code: int, payload: str) -> None:

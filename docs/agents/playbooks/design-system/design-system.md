@@ -18,15 +18,15 @@ baseline:
 
 ## Tokens, color, and states
 
-- Two-layer DTCG tokens (global raw values, semantic aliases) with explicit `$type`, one base-unit spacing scale, and one type ramp with a semantic role per step.
-- Contrast per theme: text 4.5:1 (3:1 at 18.66 px bold or 24 px and above); control boundaries, focus indicators, and meaning-bearing non-text 3:1. Color is never the only carrier of meaning.
-- Interactive components define rest, hover, focus, pressed, selected, disabled, and error states and are keyboard-operable; focus is never trapped or hidden, and modals define Escape and return focus. Targets are at least 24 by 24 DIP, primary actions 44 by 44.
-- Set DPI awareness before the root window; tokens are DIP; layout stays usable at 200 percent text scale. Operator surfaces meet WCAG 2.2 AA, and an unmet criterion names its platform limitation.
+- Style values MUST come from two-layer DTCG tokens (global raw values, semantic aliases) with explicit `$type`, one base-unit spacing scale, and one type ramp with a semantic role per step.
+- Required contrast per theme: text 4.5:1 (3:1 at 18.66 px bold or 24 px and above); control boundaries, focus indicators, and meaning-bearing non-text 3:1. Color MUST NOT be the only carrier of meaning; every color-coded state carries a text or shape witness.
+- Interactive components MUST define rest, hover, focus, pressed, selected, disabled, and error states and be keyboard-reachable and operable; focus MUST NOT be trapped, suppressed, or obscured, and modals define Escape and return focus. Targets MUST be at least 24 by 24 DIP, primary actions 44 by 44.
+- DPI awareness MUST be set before the root window; tokens are DIP; layout MUST stay usable at 200 percent text scale. Operator surfaces MUST meet WCAG 2.2 AA, and an unmet criterion names its platform limitation.
 
 ## Feedback
 
-- An operator capability exposes a non-terminal surface (GUI or workbook template) bound to the same config snapshot; a terminal-only path is not complete.
-- Status, progress, and results present the recorded workflow result with the run-outcomes vocabulary and counts verbatim; determinate progress needs a known denominator; error text names what failed and the corrective action.
+- An operator capability MUST expose a non-terminal surface (GUI or workbook template) bound to the same config snapshot; a terminal-only path is not complete.
+- Status, progress, and results MUST present the recorded workflow result with the run-outcomes vocabulary and counts verbatim; determinate progress requires a known denominator, and unknown-duration work uses the indeterminate form without a fabricated percentage; error text names what failed and the corrective action.
 
 ## Scaffold
 

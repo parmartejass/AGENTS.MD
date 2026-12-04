@@ -1,5 +1,3 @@
-from __future__ import annotations
-
 import json
 import logging
 import os
@@ -7,6 +5,7 @@ import sys
 import tempfile
 import time
 from dataclasses import dataclass
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Mapping
 from urllib.error import HTTPError, URLError
@@ -16,8 +15,11 @@ from urllib.request import Request, urlopen
 
 logger = logging.getLogger(__name__)
 DEFAULT_HTTP_TIMEOUT = 30
+DEFAULT_RETRY_DELAY_SECONDS = 60
 MAX_RETRY_DELAY_SECONDS = 300
 SENSITIVE_KEYS = {"access_token", "authorization", "client_secret", "refresh_token", "token"}
+SEARCH_URL = "https://api.x.com/2/tweets/search/recent"
+INCLUDE_KEYS = (("users", "id"), ("media", "media_key"), ("tweets", "id"), ("polls", "id"))
 
 
 @dataclass(frozen=True)
@@ -28,16 +30,16 @@ class JsonResponse:
 
 
 class RuntimeRequestError(RuntimeError):
-    """Raised when a runtime HTTP request fails or returns invalid JSON."""
+    pass
 
 
 class UsageError(ValueError):
-    """Raised for controlled CLI usage failures."""
+    pass
 
 
-def configure_logging(*, level: int = logging.INFO) -> None:
+def configure_logging() -> None:
     if not logging.getLogger().handlers:
-        logging.basicConfig(level=level, format="%(message)s", stream=sys.stderr)
+        logging.basicConfig(level=logging.INFO, format="%(message)s", stream=sys.stderr)
 
 
 def load_env(start_dir: Path, *, max_levels: int = 8) -> Path | None:
@@ -59,8 +61,7 @@ def load_env(start_dir: Path, *, max_levels: int = 8) -> Path | None:
 
 
 def request_json(method: str, url: str, *, headers: Mapping[str, str] | None = None,
-                 params: Mapping[str, str] | None = None, form_data: Mapping[str, str] | None = None,
-                 timeout: int = DEFAULT_HTTP_TIMEOUT, context: str) -> JsonResponse:
+                 params: Mapping[str, str] | None = None, form_data: Mapping[str, str] | None = None, context: str) -> JsonResponse:
     request_headers = dict(headers or {})
     body = None
     if form_data is not None:
@@ -69,7 +70,7 @@ def request_json(method: str, url: str, *, headers: Mapping[str, str] | None = N
     full_url = url + ("?" + urlencode(params) if params else "")
     request = Request(full_url, data=body, headers=request_headers, method=method.upper())
     try:
-        with urlopen(request, timeout=timeout) as response:
+        with urlopen(request, timeout=DEFAULT_HTTP_TIMEOUT) as response:
             data = _decode(response.read(), f"{context} response", strict=True)
             return JsonResponse(int(response.status), data, dict(response.headers.items()))
     except HTTPError as exc:
@@ -79,8 +80,68 @@ def request_json(method: str, url: str, *, headers: Mapping[str, str] | None = N
         raise RuntimeRequestError(f"{context} request failed: {exc.reason}") from exc
 
 
-def bearer_get(token: str, url: str, params: Mapping[str, str] | None = None) -> JsonResponse:
-    return request_json("GET", url, headers={"Authorization": f"Bearer {token}"}, params=params, context=f"GET {url}")
+def x_get(token: str, url: str, params: Mapping[str, str] | None = None, *, label: str, max_retries: int = 0) -> Any:
+    """Bearer GET returning the 200 JSON body; 429s retry visibly up to max_retries, every other failure raises."""
+
+    for attempt in range(max_retries + 1):
+        response = request_json("GET", url, headers={"Authorization": f"Bearer {token}"}, params=params, context=f"GET {url}")
+        if response.status != 429:
+            break
+        if attempt == max_retries:
+            raise RuntimeError(f"{label} rate limit persisted after the retry bound ({max_retries}).")
+        delay = parse_retry_delay_seconds(response.headers)
+        logger.warning("%s rate limited; waiting %s seconds before retry %s/%s.", label, delay, attempt + 1, max_retries)
+        time.sleep(delay)
+    if response.status in {401, 403}:
+        raise RuntimeError(f"{label} authentication failed ({response.status}): {summarize_payload(response.data)}")
+    if response.status != 200:
+        raise RuntimeError(f"{label} failed ({response.status}): {summarize_payload(response.data)}")
+    return response.data
+
+
+def merge_includes(includes: dict[str, dict], data: Mapping[str, Any]) -> None:
+    for name, key in INCLUDE_KEYS:
+        includes.setdefault(name, {}).update((item[key], item) for item in data.get("includes", {}).get(name, []))
+
+
+def search_recent(token: str, query: str, *, days: int, limit: int, fields: Mapping[str, str], max_retries: int
+                  ) -> tuple[list[dict], dict[str, dict]]:
+    params = {"query": query, "max_results": "",
+              "start_time": (datetime.now(timezone.utc) - timedelta(days=days)).strftime("%Y-%m-%dT%H:%M:%SZ"),
+              "sort_order": "relevancy", **fields}
+    tweets: list[dict] = []
+    includes: dict[str, dict] = {}
+    page = 0
+    while len(tweets) < limit:
+        params["max_results"] = str(max(10, min(limit - len(tweets), 100)))
+        data = x_get(token, SEARCH_URL, params, label="Search", max_retries=max_retries)
+        if "data" not in data:
+            break
+        page += 1
+        merge_includes(includes, data)
+        tweets += data["data"]
+        logger.info("  Page %s: +%s tweets (total: %s)", page, len(data["data"]), len(tweets))
+        if not data.get("meta", {}).get("next_token"):
+            break
+        params["pagination_token"] = data["meta"]["next_token"]
+    return tweets, includes
+
+
+def enrich_tweet(tweet: dict, includes: Mapping[str, dict]) -> dict:
+    users, item = includes.get("users", {}), dict(tweet)
+    if item.get("author_id") in users:
+        item["author"] = users[item["author_id"]]
+    for field, name in (("media_keys", "media"), ("poll_ids", "polls")):
+        if field in item.get("attachments", {}):
+            item[name] = [includes[name][key] for key in item["attachments"][field] if key in includes.get(name, {})]
+    for ref in item.get("referenced_tweets", []):
+        if ref.get("id") in includes.get("tweets", {}):
+            ref["tweet_data"] = dict(includes["tweets"][ref["id"]])
+            if ref["tweet_data"].get("author_id") in users:
+                ref["tweet_data"]["author"] = users[ref["tweet_data"]["author_id"]]
+    if users.get(item.get("author_id"), {}).get("username"):
+        item["tweet_url"] = f"https://x.com/{users[item['author_id']]['username']}/status/{item['id']}"
+    return item
 
 
 def _decode(raw: bytes, context: str, *, strict: bool) -> Any:
@@ -102,11 +163,11 @@ def sanitize_payload(value: Any) -> Any:
     return value
 
 
-def summarize_payload(value: Any, *, max_length: int = 300) -> str:
+def summarize_payload(value: Any) -> str:
     sanitized = sanitize_payload(value)
     rendered = (json.dumps(sanitized, ensure_ascii=False, sort_keys=True, default=str)
                 if isinstance(sanitized, (dict, list)) else str(sanitized))
-    return rendered if len(rendered) <= max_length else rendered[: max_length - 3] + "..."
+    return rendered if len(rendered) <= 300 else rendered[:297] + "..."
 
 
 def _chmod(path: Path, mode: int) -> None:
@@ -116,22 +177,36 @@ def _chmod(path: Path, mode: int) -> None:
         logger.debug("Could not set file mode for %s", path, exc_info=True)
 
 
-def atomic_write_text(target: Path, content: str, *, encoding: str = "utf-8", mode: int = 0o600) -> None:
+def atomic_write_text(target: Path, content: str) -> None:  # owner-only (0600) token storage
     target.parent.mkdir(parents=True, exist_ok=True)
     temp_path: Path | None = None
     try:
-        with tempfile.NamedTemporaryFile("w", encoding=encoding, dir=str(target.parent), delete=False,
+        with tempfile.NamedTemporaryFile("w", encoding="utf-8", dir=str(target.parent), delete=False,
                                          prefix=f".{target.name}.", suffix=".tmp") as handle:
             temp_path = Path(handle.name)
-            _chmod(temp_path, mode)
+            _chmod(temp_path, 0o600)
             handle.write(content)
             handle.flush()
             os.fsync(handle.fileno())
         temp_path.replace(target)
-        _chmod(target, mode)
+        _chmod(target, 0o600)
     finally:
         if temp_path is not None and temp_path.exists():
             temp_path.unlink(missing_ok=True)
+
+
+def tweet_text(tweet: Mapping[str, Any]) -> str:
+    return tweet.get("note_tweet", {}).get("text") or tweet.get("text", "")
+
+
+def metrics_line(tweet: Mapping[str, Any]) -> str:
+    metrics = tweet.get("public_metrics", {})
+    return (f"Likes: {metrics.get('like_count', 0)} | RTs: {metrics.get('retweet_count', 0)} | "
+            f"Replies: {metrics.get('reply_count', 0)} | Views: {metrics.get('impression_count', 'N/A')}")
+
+
+def media_lines(tweet: Mapping[str, Any]) -> list[str]:
+    return [f"Media [{item.get('type', '?')}]: {item.get('url') or item.get('preview_image_url', '')}" for item in tweet.get("media", [])]
 
 
 def write_stdout_line(text: str = "") -> None:
@@ -142,8 +217,7 @@ def write_json_stdout(payload: Any) -> None:
     write_stdout_line(json.dumps(payload, indent=2, ensure_ascii=False, default=str))
 
 
-def parse_retry_delay_seconds(headers: Mapping[str, str] | None, *, default_seconds: int = 60,
-                              max_seconds: int = MAX_RETRY_DELAY_SECONDS) -> int:
+def parse_retry_delay_seconds(headers: Mapping[str, str] | None) -> int:
     """Bound the wait from Retry-After, else X-Rate-Limit-Reset, else the default."""
 
     normalized = {str(key).lower(): str(value) for key, value in (headers or {}).items()}
@@ -151,19 +225,19 @@ def parse_retry_delay_seconds(headers: Mapping[str, str] | None, *, default_seco
         raw = normalized.get(name)
         if raw:
             try:
-                return max(1, min(int(float(raw)) - offset, max_seconds))
+                return max(1, min(int(float(raw)) - offset, MAX_RETRY_DELAY_SECONDS))
             except ValueError:
                 logger.debug("Ignoring non-numeric %s header: %s", name, raw)
-    return max(1, min(default_seconds, max_seconds))
+    return DEFAULT_RETRY_DELAY_SECONDS
 
 
-def parse_int_arg(raw_value: str, *, flag_name: str, minimum: int | None = None, maximum: int | None = None) -> int:
+def parse_int_arg(raw_value: str, *, flag_name: str, minimum: int, maximum: int) -> int:
     try:
         value = int(raw_value)
     except ValueError as exc:
         raise UsageError(f"{flag_name} must be an integer.") from exc
-    if minimum is not None and value < minimum:
+    if value < minimum:
         raise UsageError(f"{flag_name} must be >= {minimum}.")
-    if maximum is not None and value > maximum:
+    if value > maximum:
         raise UsageError(f"{flag_name} must be <= {maximum}.")
     return value

@@ -1,10 +1,7 @@
-from __future__ import annotations
-
 import re
 from dataclasses import dataclass
 from pathlib import Path
 
-from scripts.check_governance_core._declared_paths import resolve_declared_file
 from scripts.check_governance_core._documents import (
     AGENTS_DOCS_ROOT, CONSTITUTION_PATH, ORCHESTRATION_PATH, DocumentStore, MarkdownDocument, router_filename)
 from scripts.check_governance_core._inventory import RepositoryInventory
@@ -26,21 +23,13 @@ class FoundationContract:
     errors: tuple[str, ...]
 
 
-def _constitution(governance_root: Path, store: DocumentStore, inventory: RepositoryInventory
-                  ) -> tuple[MarkdownDocument | None, str | None]:
-    path, error = inventory.validate_file(governance_root / CONSTITUTION_PATH)
-    return store.markdown(path) if path else (None, error)
-
-
 def _readable(governance_root: Path, value: str, store: DocumentStore, inventory: RepositoryInventory) -> str | None:
-    path, error = inventory.validate_file(governance_root / value)
+    path, error = inventory.declared(governance_root, value)
     return store.read_text(path)[1] if path else error
 
 
 def governance_contract_errors(governance_root: Path, store: DocumentStore, inventory: RepositoryInventory) -> tuple[str, ...]:
-    """AGENTS.md routes the lifecycle to exactly one readable Orchestration.md."""
-
-    document, error = _constitution(governance_root, store, inventory)
+    document, error = inventory.read_markdown(store, governance_root / CONSTITUTION_PATH)
     if document is None:
         return (error or "",)
     declared, marker_errors = document.markers("orchestration-authority:")
@@ -99,7 +88,7 @@ def resolve_foundations(governance_root: Path, store: DocumentStore, inventory: 
                         contract_errors: tuple[str, ...]) -> FoundationContract:
     """Resolve unconditional startup owners separately from the research corpus."""
 
-    document, error = _constitution(governance_root, store, inventory)
+    document, error = inventory.read_markdown(store, governance_root / CONSTITUTION_PATH)
     if contract_errors or document is None:
         return FoundationContract({}, contract_errors or (error or "",))
     declared, errors = _foundation_declarations(document)
@@ -111,7 +100,7 @@ def resolve_foundations(governance_root: Path, store: DocumentStore, inventory: 
         if Path(value).suffix.lower() != ".md":
             errors.append(f"AGENTS.md foundation {role} must identify a Markdown file: {value}")
             continue
-        error = resolve_declared_file(governance_root, value)[1] or _readable(governance_root, value, store, inventory)
+        error = _readable(governance_root, value, store, inventory)
         if error:
             errors.append(f"AGENTS.md foundation {role}: {error}")
     return FoundationContract({} if errors else declared, tuple(errors))
@@ -161,7 +150,7 @@ def _validate_principles(document: MarkdownDocument) -> list[str]:
 
 def check_governance(governance_root: Path, store: DocumentStore, inventory: RepositoryInventory,
                      contract_errors: tuple[str, ...], foundations: FoundationContract) -> list[str]:
-    document, error = _constitution(governance_root, store, inventory)
+    document, error = inventory.read_markdown(store, governance_root / CONSTITUTION_PATH)
     errors = list(contract_errors) or ([error or ""] if document is None else _validate_principles(document))
     agents_router = (AGENTS_DOCS_ROOT / router_filename(AGENTS_DOCS_ROOT.name)).as_posix()
     errors += [f"Missing governance authority surface: {required}" for required in (MANIFEST_PATH, agents_router)

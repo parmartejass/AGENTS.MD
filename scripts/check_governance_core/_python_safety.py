@@ -1,5 +1,3 @@
-from __future__ import annotations
-
 import ast
 import tokenize
 from pathlib import Path
@@ -45,14 +43,14 @@ class _Visitor(ast.NodeVisitor):
         self.issues.append((self.path, int(getattr(node, "lineno", 1)), int(getattr(node, "col_offset", 0)) + 1,
                             severity, rule, message))
 
-    def visit_With(self, node: ast.With | ast.AsyncWith) -> None:  # noqa: N802
+    def visit_With(self, node: ast.With | ast.AsyncWith) -> None:
         for item in node.items:
             self.context_calls.update(id(value) for value in ast.walk(item.context_expr) if isinstance(value, ast.Call))
         self.generic_visit(node)
 
-    visit_AsyncWith = visit_With  # noqa: N815
+    visit_AsyncWith = visit_With
 
-    def visit_ExceptHandler(self, node: ast.ExceptHandler) -> None:  # noqa: N802
+    def visit_ExceptHandler(self, node: ast.ExceptHandler) -> None:
         if node.type is None:
             return self._add(node, "ERROR", "BARE_EXCEPT", "Bare except hides failures.")
         if isinstance(node.type, ast.Name) and node.type.id in {"Exception", "BaseException"}:
@@ -65,7 +63,7 @@ class _Visitor(ast.NodeVisitor):
                 return self._add(node, "WARN", "EXCEPT_RETURN_LITERAL", "Broad exception returns only a literal sentinel.")
         self.generic_visit(node)
 
-    def visit_Call(self, node: ast.Call) -> None:  # noqa: N802
+    def visit_Call(self, node: ast.Call) -> None:
         if isinstance(node.func, ast.Name) and node.func.id == "print":
             self._add(node, "ERROR", "PRINT_CALL", "Use module-level logging; print() is prohibited.")
         if isinstance(node.func, ast.Attribute) and isinstance(node.func.value, ast.Name) and node.func.value.id in self.modules:
@@ -112,7 +110,7 @@ def _format(issue: Issue, root: Path) -> str:
 
 def check_python_safety(root: Path, inventory: RepositoryInventory, store: DocumentStore, *,
                         fail_on_warnings: bool) -> tuple[list[str], list[str]]:
-    files, inventory_error = inventory.python_files(root)
+    files, inventory_error = inventory.files(root, ".py")
     if inventory_error:
         return [inventory_error], []
     issues = sorted((issue for path in files for issue in _scan(path, store)),

@@ -11,11 +11,11 @@ Jurisdiction: truth layers, witnesses, authority-application evidence, verificat
 ## Truth layers and witnesses
 
 - Runtime truth (R) is what happens, semantic truth (S) what must happen, recorded truth (D) what artifacts claim; first principles define S, SSOT governs authority in D, and instrumentation binds R to S and D. SSOT guarantees one authority wins, not correctness.
-- Every invariant a change affects or relies on (data, ordering, atomicity, idempotency, lifecycle, observability) declares what is measured, where it is recorded, and pass criteria, checked by tool or explicit manual step; an invariant without a recorded witness is invalid.
+- Every invariant a change affects or relies on (data, ordering, atomicity, idempotency, lifecycle, observability) MUST declare what is measured, where it is recorded, and pass criteria, checked by tool or explicit manual step; an invariant without a recorded witness fails.
 
 ## Authority-application witness
 
-Authority inputs are binding minimum constraints; changing future behavior needs an owner update. Every non-trivial plan, implementation, review, or final decision records:
+Authority inputs are binding minimum constraints; changing future behavior requires an owner update. Every non-trivial plan, implementation, review, or final decision MUST record:
 
 | Field | Content |
 |---|---|
@@ -24,15 +24,20 @@ Authority inputs are binding minimum constraints; changing future behavior needs
 | `decision_basis` | The rule that decided the outcome. |
 | `evidence` | Measured witness or command output proving application. |
 
-Classify each decision-critical move as `authority_required`, `authority_preserving`, `owner_update_required`, `authority_conflict`, or `unsupported`; missing inputs, `unsupported`, `authority_conflict`, or unresolved `owner_update_required` return `hold`. Acknowledgment is never a witness.
+Each decision-critical move MUST be classified as `authority_required`, `authority_preserving`, `owner_update_required`, `authority_conflict`, or `unsupported`; missing inputs, `unsupported`, `authority_conflict`, or unresolved `owner_update_required` return `hold`. Acknowledgment is never a witness.
+
+Non-trivial plans, reviews, implementation records, prompt scaffolds, and reports MUST use task-derived scannable structure that makes inputs, owners, decisions, evidence, risks, status, and gaps visually detectable; undifferentiated prose for them is prohibited, while tiny conversational replies with none of those in scope stay prose.
 
 ## Verification floors and testing
 
-- `README.md` Checks is the single command SSOT; add a repeatable command there before running it, else record deterministic manual steps; inventing commands is prohibited.
-- Floors: docs-only, doc checks or a deterministic manual check; behavior-neutral code, baseline checks plus one smoke test; behavior change, baseline checks, targeted tests, and one failure-path check.
-- I/O changes: a happy path on a copied representative real input, one I/O failure path (missing file, header or sheet, permission denied), confirmation that logs and reports record stages, outcomes, and cleanup, and timing when performance is an acceptance criterion; when real input is infeasible, record why and use a deterministic surrogate. Source files are never mutated.
-- Fixtures are deterministic and sanitized of secrets, PII, and licensed data; goldens normalize only generator nondeterminism, and regenerating one in the breaking change needs recorded intent. A bugfix stores a regression fixture; coverage thresholds are never lowered.
-- Bugfix, performance, and behavior work ends with one recorded guard run of the full or declared smoke suite through the shipped public entry point. Durable bug truth goes to the highest owning project doc; executable evidence stays in tests and fixtures.
+- `README.md` Checks is the single command SSOT: a repeatable command MUST be added there before it runs, else deterministic manual steps are recorded; inventing commands is prohibited.
+- Required floors: docs-only, doc checks or a deterministic manual check; behavior-neutral code, baseline checks plus one smoke test; behavior change, baseline checks, targeted tests, and one failure-path check.
+- I/O changes MUST include a happy path on a copied representative real input (a real-file replay), one I/O failure path (missing file, header or sheet, permission denied), confirmation through the existing log and report locations that stages, outcomes, and cleanup are recorded and no owned external process remains, and timing with its storage location when performance is an acceptance criterion; when real input is infeasible, the reason, a deterministic surrogate, and the failure-path witness MUST be recorded. Mutating source files or inventing new log locations is prohibited; fixture paths are recorded and outputs cleaned up.
+- Disconfirming tests MUST include one property or randomized case where feasible.
+- Fixtures MUST be deterministic and sanitized of secrets, PII, and licensed data; production-derived fixtures MUST be labeled masked, never synthetic, with recorded origin. Golden comparison MUST normalize only generator nondeterminism and compare the full remaining payload; regenerating a golden in the change that broke it without recorded intent is prohibited.
+- A bugfix requires a stored regression fixture; a new feature requires a representative fixture where feasible, else a recorded reason. Existing coverage thresholds MUST hold on the changed lines; lowering them is prohibited, and without thresholds the fixture rules are the coverage floor.
+- Bugfix, performance, and behavior work MUST end with one guard run of the full or declared smoke suite, recording command and result; a missing guard run leaves the change unverified. The smoke suite MUST run the shipped public entry point exactly as a user does, in one non-interactive call, and MUST NOT own logic, paths, or expected values.
+- Durable bug truth MUST go to the highest owning project doc; executable evidence stays in tests and fixtures.
 
 ```yaml
 baseline:
@@ -44,9 +49,9 @@ baseline:
 
 ## Rewrite risk and performance
 
-- A large rewrite needs enumerated preserved invariants, old-versus-new comparison on frozen fixtures, and staged rollout and rollback.
-- Record workload bounds, the bottleneck hypothesis (CPU, I/O, round-trips), cache, batch, or queue strategy with invalidation, memory and concurrency limits, ordering, cancellation, and cleanup; measure the complete operation against the near-instant target with output-equivalence and failure-path witnesses, and report uninstrumented work as unverified. Structural checks never prove performance.
-- Hotspots (manifest profile `perf_hotspots`): measure and locate first, then record the hotspot, size model, minimal levers, timing, a correctness witness on frozen fixtures, and a guard check.
+- A large rewrite discards proven invariants and is prohibited unless it has enumerated preserved invariants, old-versus-new comparison on frozen fixtures, staged rollout, and rollback.
+- Performance work MUST record workload bounds, the bottleneck hypothesis (CPU, I/O, round-trips), cache, batch, or queue strategy with invalidation, memory and concurrency limits, ordering, cancellation, and cleanup; measure the complete operation against the near-instant target with output-equivalence and failure-path witnesses, and report uninstrumented work as unverified. Structural checks MUST NOT be claimed as performance proof.
+- Hotspots (manifest profile `perf_hotspots`) MUST be measured and located first, then recorded with the hotspot, size model, minimal levers, timing, a correctness witness on frozen fixtures, and a guard check.
 
 ## Change contract scaffold
 
@@ -64,8 +69,8 @@ Closure: every listed invariant has a passing witness and the applicable floor i
 
 ## Release and closure record
 
-- Release evidence names each owning jurisdiction and witness; exercise rollback once against the release artifact, verifying consistent data; an asserted-only path is unverified.
-- After non-trivial work promotes durable facts, record closure in the project changelog owner (`SSOT-DEC-004`) with this field order:
+- Release evidence MUST name each owning jurisdiction and witness, and rollback MUST be exercised once against the release artifact, verifying no inconsistent data state; an asserted-only path is unverified.
+- After non-trivial work promotes durable facts, closure MUST be recorded in the project changelog owner (`SSOT-DEC-004`) with this field order:
 
 ```
 - Change ID/date/status:

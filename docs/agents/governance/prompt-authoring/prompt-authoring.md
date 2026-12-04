@@ -23,6 +23,6 @@ Bugfix inputs when applicable: symptom, expected vs actual, MRE, regression fixt
 Requested output: <format, artifact, or concise summary>
 ```
 
-- An inaccessible or conflicting required owner is reported through Main, never substituted; the scaffold never requires the user to name owner files, and unverified hints stay `Unknown`.
-- Replies to the user use few words and one item per line, with jurisdiction-named findings; a question to the user is a jurisdiction-level choice with a named default.
-- Carry-forward evidence grants no execution or continuation authority.
+- An inaccessible or conflicting required owner MUST be reported through Main, never substituted; the scaffold MUST NOT require the user to name owner files or separately request documentation updates, and presenting an unverified hint as authority is prohibited (it stays `Unknown`).
+- Replies to the user MUST use few words and one item per line, with jurisdiction-named findings; a question to the user MUST be a jurisdiction-level choice with a named default.
+- Carry-forward evidence MUST NOT grant execution or continuation authority.

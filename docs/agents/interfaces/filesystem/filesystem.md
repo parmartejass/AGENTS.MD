@@ -16,7 +16,7 @@ baseline:
   exception: platform APIs only for a recorded capability gap
 ```
 
-- Validate paths early; overwrite and move destinations are a regular file or absent (never a directory, symlink, or reparse point).
-- Promote by writing a temp file and replacing atomically; cross-volume promotion is non-atomic and records its own witness. Each item returns its own terminal outcome, and artifacts are updated at their declared path, never through a copy.
-- Write state machine: INIT, VALIDATED, COMMIT_READY, COMMITTING, CLEANING, DONE, with failures FAILED_VALIDATION, FAILED_COMMIT, FAILED_CLEANUP. Validation is side-effect free and no write precedes VALIDATED; a failure after writes begin records FAILED_COMMIT and what was written, then cleans up boundedly in `finally`.
-- Recovery is kept until the owner-declared commit witness passes; a failed commit leaves the original recoverable. Temp artifacts are removed in `finally`, and removal failure is `FAILED_CLEANUP`.
+- Paths MUST be validated early; overwrite and move destinations MUST be a regular file or absent (never a directory, symlink, or reparse point).
+- Promotion MUST write a temp file and replace atomically; cross-volume promotion is non-atomic and MUST record its own witness. Each item MUST return its own terminal outcome, and production artifacts MUST be updated at their declared authoritative path; a copy is a verification input only.
+- Write state machine: INIT, VALIDATED, COMMIT_READY, COMMITTING, CLEANING, DONE, with failures FAILED_VALIDATION, FAILED_COMMIT, FAILED_CLEANUP. Validation MUST be side-effect free and no write may precede VALIDATED; a failure after writes begin MUST record FAILED_COMMIT and what was written, then clean up boundedly in `finally`.
+- Recovery MUST be kept until the owner-declared commit witness passes; a failed or interrupted commit MUST leave the original recoverable and record the commit failure. Temp artifacts MUST be removed in `finally`, and removal failure is `FAILED_CLEANUP`.

@@ -4,16 +4,14 @@ The first run opens a browser for authorization and saves the token; later runs 
 Usage: python3 fetch_bookmarks.py
 """
 
-from __future__ import annotations
-
 import logging
 import os
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from x_bookmarks_auth import AuthConfig, get_access_token
-from x_bookmarks_bookmarks import enrich, fetch_bookmarks, fetch_current_user, save_bookmarks
-from x_runtime import configure_logging, load_env
+from x_bookmarks_bookmarks import fetch_bookmarks, fetch_current_user, save_bookmarks
+from x_runtime import configure_logging, enrich_tweet, load_env
 
 
 configure_logging()
@@ -40,12 +38,11 @@ def main() -> None:
     token = get_access_token(AuthConfig(CLIENT_ID, CLIENT_SECRET, REDIRECT_URI, SCOPES, TOKEN_FILE))
     user_id, username = fetch_current_user(token)
     logger.info("Logged in as @%s (ID: %s)", username, user_id)
-    tweets, users, media, ref_tweets, polls = fetch_bookmarks(user_id, token, since)
+    tweets, includes = fetch_bookmarks(user_id, token, since)
     if not tweets:
         logger.info("No bookmarks in the last %s days.", DAYS_BACK)
         return
-    enriched = enrich(tweets, users, media, ref_tweets, polls)
-    enriched.sort(key=lambda tweet: tweet.get("created_at", ""), reverse=True)
+    enriched = sorted((enrich_tweet(tweet, includes) for tweet in tweets), key=lambda tweet: tweet.get("created_at", ""), reverse=True)
     save_bookmarks(OUTPUT_DIR, enriched, since, days_back=DAYS_BACK)
 
 

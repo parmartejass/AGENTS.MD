@@ -1,5 +1,3 @@
-from __future__ import annotations
-
 import re
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
@@ -11,7 +9,6 @@ from scripts.check_governance_core._python_modules import PythonModule, parse_py
 
 _HEADING = re.compile(r"^[ ]{0,3}(#{1,6})[ \t]+(.+?)[ \t]*#*[ \t]*$")
 _FENCE = re.compile(r"^[ ]{0,3}(`{3,}|~{3,})(.*)$")
-_NUMBERED_FOLDER = re.compile(r"^[0-9]{2}-(?P<name>.+)$")
 _DATED_FOLDER = re.compile(r"^[0-9]{4}-[0-9]{2}-[0-9]{2}-.+$")
 _LINK = re.compile(r"\[[^\]]+\]\(([^)]+)\)")
 MAX_ROUTED_DOCUMENTS = 10_000
@@ -47,8 +44,7 @@ class MarkdownDocument:
         return parse_markdown("\n".join(line for number, line in self.operative_lines if start.line < number < end_line))
 
     def markers(self, token: str) -> tuple[tuple[str, ...], tuple[str, ...]]:
-        """Return operative ``<!-- token value -->`` values and malformed-line errors (exact single-space grammar;
-        blockquoted lines are non-operative examples, like fenced and indented code)."""
+        """Exact single-space grammar; blockquoted lines are non-operative examples, like fenced and indented code."""
 
         pattern = re.compile(rf"<!-- {re.escape(token)} (\S(?:.*\S)?) -->")
         values: list[str] = []
@@ -139,30 +135,25 @@ def parse_markdown(text: str) -> MarkdownDocument:
     return MarkdownDocument(text, tuple(operative), tuple(headings))
 
 
-def authority_name(folder_name: str) -> str:
-    numbered = _NUMBERED_FOLDER.match(folder_name)
-    if numbered:
-        return numbered.group("name")
-    if _DATED_FOLDER.match(folder_name):
-        return "evidence"
-    return folder_name
+def _authority_name(folder_name: str) -> str:
+    """Dated evidence folders (``YYYY-MM-DD-<slug>``) share the evidence authority; every other folder names its own."""
+
+    return "evidence" if _DATED_FOLDER.match(folder_name) else folder_name
 
 
 def router_filename(folder_name: str) -> str:
-    return f"{authority_name(folder_name)}_index.md"
+    return f"{_authority_name(folder_name)}_index.md"
 
 
 def primary_leaf_filename(folder_name: str) -> str:
-    return "evidence.md" if _DATED_FOLDER.match(folder_name) else f"{authority_name(folder_name)}.md"
+    return f"{_authority_name(folder_name)}.md"
 
 
 def normalize_link(raw_target: str) -> str | None:
     target = unquote(raw_target.strip())
-    if not target or re.match(r"^[A-Za-z][A-Za-z0-9+.-]*:", target) or target.startswith(("//", "/")):
+    if not target or re.match(r"^[A-Za-z][A-Za-z0-9+.-]*:", target) or target.startswith("/"):
         return None
     target = target.split("?", 1)[0].split("#", 1)[0].replace("\\", "/")
-    while target.startswith("./"):
-        target = target[2:]
     parts = [part for part in target.split("/") if part not in {"", "."}]
     if any(part == ".." for part in parts):
         return None
@@ -196,8 +187,6 @@ def router_targets(document: MarkdownDocument) -> tuple[list[str], list[str]]:
 
 def routed_markdown_corpus(governance_root: Path, store: DocumentStore, available_markdown: Iterable[Path], *,
                            reserved_paths: Iterable[Path] = ()) -> tuple[tuple[str, ...], list[str]]:
-    """Resolve terminal Markdown leaves depth-first from the canonical agents router topology."""
-
     docs_root = governance_root / AGENTS_DOCS_ROOT
     available = {path.relative_to(governance_root).as_posix(): path for path in available_markdown
                  if docs_root in path.parents}

@@ -18,13 +18,13 @@ baseline:
 
 ## Secrets and redaction
 
-- Secrets never appear in code, config, docs, prompts, fixtures, or repo-owned assets; machine-local secret files stay untracked. Secret scanning covers staged changes and history; a leaked secret is rotated at its issuer, never allowlisted.
-- Redact by default in logs, reports, evidence, handoffs, and tracked docs: tokens, passwords, keys, credentials, cookies, auth headers, emails, phone numbers, account IDs, and full user-home paths (use `{HOME}` or relative paths); large payloads are recorded as size, hash, or path.
+- Secrets MUST be retrieved at runtime from the OS user-scoped credential store (process environment injection is the CI or headless-runner exception only) and MUST NOT appear in code, config, docs, prompts, hooks, fixtures, or repo-owned assets; machine-local secret files stay untracked. Secret scanning MUST cover staged changes and history; a leaked secret MUST be rotated at its issuer, and suppressing or allowlisting the finding as remediation is prohibited.
+- Logs, reports, config-mutation and failure records, evidence, handoffs, and tracked docs MUST redact by default: tokens, passwords, keys, credentials, cookies, auth headers, emails, phone numbers, account IDs, and private absolute roots and user-home paths (use `<governance-root>`, `<project-root>`, `{HOME}`, or relative paths); large payloads are recorded as size, hash, or path.
 
 ## Injection, transport, and permissions
 
-- Untrusted values pass as data, never concatenated into commands, queries, or templates; weakening security (such as disabling TLS validation) needs recorded user risk acceptance.
-- Repo-owned server and tool definitions grant no implicit execution permission. Session logs, transcripts, and user-home files need explicit authorization of the root; implicit home or drive scans are prohibited.
+- Untrusted values MUST pass as data; building shell commands, SQL, or templates by concatenating untrusted input is prohibited. Weakening security (such as disabling TLS validation) requires recorded user risk acceptance and MUST stay confined to the safe environment the user named.
+- Repo-owned server and tool definitions MUST NOT grant implicit execution permission. Reading session logs, transcripts, or user-home files requires explicit authorization of the root; implicit home or drive scans are prohibited.
 
 ## Dependencies
 
@@ -36,5 +36,5 @@ baseline:
   exception: "a Recorded security upgrade may bypass the cooldown window"
 ```
 
-- No dependency for standard-library functionality; a new direct dependency records the capability gap, license, consuming owner, and a name-confusion check before first install.
-- All dependencies sit in the committed hashed lockfile, regenerated with every dependency edit; installs are frozen and drift fails a check. Upgrades observe the cooldown unless fixing a recorded advisory, and a separate provenance check guards against malicious packages.
+- Adding a dependency for standard-library functionality is prohibited; a new direct dependency MUST record the baseline it supersedes, the capability gap, license class, consuming owner, and a name-confusion check before first install.
+- Every runtime and development dependency MUST sit in the committed hashed lockfile, regenerated with every dependency edit; installs in checks, builds, and releases MUST be frozen, resolving at install time or importing a package absent from the lockfile is prohibited, and drift fails a check. Upgrades MUST observe the cooldown unless fixing a vulnerability whose advisory identifier is recorded; a separate provenance check MUST guard against malicious packages, since a vulnerability scanner is not that control.

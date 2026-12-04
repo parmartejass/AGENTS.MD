@@ -18,16 +18,16 @@ baseline:
 
 ## Outcomes and reconciliation
 
-- Each item reaches exactly one terminal outcome (`EXECUTED`, `SKIPPED`, `FAILED`) with reason and identifier; silent skips are prohibited. Run results are `SUCCESS`, `PARTIAL_SUCCESS`, `FAILURE`, `CANCELLED`, or `TIMEOUT`; reason codes belong to the application's enum owner.
-- Runs reconcile `planned`, `eligible`, `executed`, `skipped`, and `failed` at `run_end`, a mismatch being `FAILURE`; an unknowable item universe is `FAILED_VALIDATION` (`UNKNOWN_ITEM_UNIVERSE`). Zero eligible work is `SKIPPED + reason` (`SKIPPED + VALID_NOOP` when declared) or `FAILED`, never `SUCCESS`; best-effort loops surface partial failure at run level.
+- Each item MUST reach exactly one terminal outcome (`EXECUTED`, `SKIPPED`, `FAILED`) with reason and identifier; silent skips are prohibited. Run results are `SUCCESS`, `PARTIAL_SUCCESS`, `FAILURE`, `CANCELLED`, or `TIMEOUT`; reason codes belong to the application's enum owner, and no scaffold here creates one.
+- Runs MUST reconcile `planned`, `eligible`, `executed`, `skipped`, and `failed` at `run_end`, asserting the identity in code, a mismatch being a recorded `FAILURE`; an unknowable item universe MUST fail validation (`UNKNOWN_ITEM_UNIVERSE`) unless the workflow contract declares the uncertainty. Zero eligible work MUST be `SKIPPED + reason` (`SKIPPED + VALID_NOOP` when declared) or `FAILED`, never `SUCCESS`; best-effort loops MUST surface partial failure at run level.
 
 ## User-facing summary
 
-Show scope, progress for long work, the terminal outcome, output paths, skip or failure reasons, required user action, and the log pointer, without stack traces, raw payloads, or per-item floods.
+User feedback MUST stay concise and actionable, showing scope, progress for long work, the terminal outcome, output or artifact paths, skip or failure reasons, required user action, and the run, report, or log pointer, without stack traces, raw payloads, or per-item floods (deep diagnostics stay in structured logs). A degraded or unavailable log or report sink MUST be stated, keeping the workflow outcome separate.
 
 ## Log schema
 
-Required whenever logs are emitted; `run_end` is emitted from `finally`.
+Required whenever logs are emitted; `run_end` MUST be emitted from `finally` so an unhandled exception still records the result.
 
 ```
 run_start | run_end: ts (ISO 8601 UTC with offset), event, run_id, app, version, mode, inputs, outputs,
@@ -42,5 +42,5 @@ row_event | file_event (once per item at terminal state): ts, event, run_id, pha
 ```
 
 - Knowable-universe identity: `planned == executed + skipped + failed`.
-- A new reason code records its enum owner, meaning, affected emitters and consumers, and a validation witness (examples: `MISSING_REQUIRED_HEADER`, `SAVE_FAILED`).
-- Witnesses: per-item outcome records, the visible terminal summary, and the reconciled run summary.
+- A new reason code MUST record its enum owner, meaning, affected emitters and consumers, and a validation witness (examples: `MISSING_REQUIRED_HEADER`, `SAVE_FAILED`).
+- Required witnesses: per-item outcome records, the visible terminal summary, and the reconciled run summary.

@@ -1,11 +1,7 @@
-from __future__ import annotations
-
 from pathlib import Path
 
-from scripts.check_governance_core._declared_paths import (
-    canonical_relative, resolve_declared_directory, resolve_declared_file)
 from scripts.check_governance_core._documents import PROJECT_DOCS_ROOT, DocumentStore, MarkdownDocument
-from scripts.check_governance_core._inventory import RepositoryInventory
+from scripts.check_governance_core._inventory import RepositoryInventory, canonical_relative
 from scripts.check_governance_core._package_interface import PACKAGE_ENTRY, interface_errors
 
 
@@ -19,21 +15,19 @@ _ROOT_OWNER = PROJECT_DOCS_ROOT / "architecture/architecture.md"
 def _marker_values(document: MarkdownDocument, owner: Path, token: str, label: str) -> tuple[list[str], list[str]]:
     raw_values, raw_errors = document.markers(token)
     errors = [f"Invalid {label} marker in {owner}: {error}" for error in raw_errors]
-    values: list[str] = []
+    values: dict[str, str] = {}
     for value in raw_values:
         if canonical_relative(value) is None:
             errors.append(f"Invalid {label} in {owner}: {value!r}")
-        elif value.casefold() in {seen.casefold() for seen in values}:
+        elif value.casefold() in values:
             errors.append(f"Duplicate {label} in {owner}: {value}")
         else:
-            values.append(value)
-    return values, errors
+            values[value.casefold()] = value
+    return list(values.values()), errors
 
 
-def _record_roots(record_root: Path, store: DocumentStore, *, require_root: bool
+def _record_roots(record_root: Path, store: DocumentStore, inventory: RepositoryInventory, *, require_root: bool
                   ) -> tuple[dict[str, Path], list[str], list[Path], list[str]]:
-    """Resolve one architecture record's root, exception, and root-launcher markers against its own root."""
-
     owner = record_root / _ROOT_OWNER
     document, read_error = store.markdown(owner)
     if document is None:
@@ -47,14 +41,14 @@ def _record_roots(record_root: Path, store: DocumentStore, *, require_root: bool
         if "/" in value or not value.endswith(".py"):
             errors.append(f"Declared governance-core root launcher in {owner} must be a .py file directly in its root: {value}")
             continue
-        candidate, error = resolve_declared_file(record_root, value)
+        candidate, error = inventory.declared(record_root, value)
         if candidate is None:
             errors.append(f"Declared governance-core root launcher {value!r} in {owner}: {error}")
         else:
             launchers.append(candidate)
     roots: dict[str, Path] = {}
     for value in values:
-        candidate, error = resolve_declared_directory(record_root, value)
+        candidate, error = inventory.declared(record_root, value, directory=True)
         if candidate is None:
             errors.append(f"Declared governance-core Python root {value!r} in {owner}: {error}")
         else:
@@ -66,15 +60,15 @@ def _record_roots(record_root: Path, store: DocumentStore, *, require_root: bool
     return roots, [value for value in exceptions if value in roots], launchers, errors
 
 
-def _owner_declared_python_roots(repo_root: Path, governance_root: Path, store: DocumentStore
+def _owner_declared_python_roots(repo_root: Path, governance_root: Path, store: DocumentStore, inventory: RepositoryInventory
                                  ) -> tuple[tuple[Path, ...], frozenset[Path], frozenset[Path], list[str]]:
     """Merge the pack record (at least one root) with a differing host record (only the host's own roots)."""
 
-    pack_roots, pack_exceptions, launchers, errors = _record_roots(governance_root, store, require_root=True)
+    pack_roots, pack_exceptions, launchers, errors = _record_roots(governance_root, store, inventory, require_root=True)
     roots = list(pack_roots.values())
     exception_roots = {pack_roots[value] for value in pack_exceptions}
     if repo_root != governance_root:
-        host_roots, host_exceptions, host_launchers, host_errors = _record_roots(repo_root, store, require_root=False)
+        host_roots, host_exceptions, host_launchers, host_errors = _record_roots(repo_root, store, inventory, require_root=False)
         errors += host_errors
         launchers += host_launchers
         for value, candidate in host_roots.items():
@@ -92,23 +86,19 @@ def _owner_declared_python_roots(repo_root: Path, governance_root: Path, store: 
 
 def check_folder_architecture(repo_root: Path, governance_root: Path, store: DocumentStore,
                               inventory: RepositoryInventory, *, coding_policy_path: Path) -> tuple[list[str], list[str]]:
-    """Validate native-package structure and interfaces below the Python roots declared by both records."""
-
-    path, error = inventory.validate_file(coding_policy_path)
-    policy, error = store.markdown(path) if path else (None, error)
+    policy, error = inventory.read_markdown(store, coding_policy_path)
     if policy is None:
         return [error or ""], []
     review_lines, policy_errors = policy.positive_integer_declaration("code_decomposition_review_lines", "Coding principles")
     if review_lines is None:
         return policy_errors, []
-    files, inventory_error = inventory.python_files(repo_root)
+    files, inventory_error = inventory.files(repo_root, ".py")
     if inventory_error:
         return [inventory_error], []
-    roots, exception_roots, launchers, errors = _owner_declared_python_roots(repo_root, governance_root, store)
-    warnings = [f"Python source root is a declared packaged-folder exception; re-evaluate it through its owner record: "
-                f"{root.relative_to(repo_root).as_posix()}" for root in sorted(exception_roots)]
-    warnings += [f"Python root launcher is a declared packaged-folder exception; re-evaluate it through its owner record: "
-                 f"{launcher.relative_to(repo_root).as_posix()}" for launcher in sorted(launchers)]
+    roots, exception_roots, launchers, errors = _owner_declared_python_roots(repo_root, governance_root, store, inventory)
+    warnings = [f"Python {kind} is a declared packaged-folder exception; re-evaluate it through its owner record: "
+                f"{path.relative_to(repo_root).as_posix()}"
+                for kind, paths in (("source root", exception_roots), ("root launcher", launchers)) for path in sorted(paths)]
     import_bases = tuple(sorted({root.parent for root in roots}))
     entry_dirs = frozenset(path.parent for path in files if path.name == PACKAGE_ENTRY)
     python_dirs: set[Path] = set()

@@ -19,7 +19,7 @@ update_trigger: new operational learnings/pitfalls discovered in real use
 - Vocabulary scanning cannot prove fallback intent (2026-05-24); required-doc discovery from path examples creates shadow authority, so branches are declared explicitly (2026-09-08); cross-doc route lines drift, so relations live only in `ssot.md` (2026-09-20).
 
 ## User decision style
-- The user decides at jurisdiction level (SSOT, SRP, stable interface, no hardcoding), not code level; success is subtraction, config over code, and one near-instant call per intent.
+- The user decides at jurisdiction level (SSOT, SRP, stable interface, no hardcoding), not code level; success is subtraction, config over code, and one near-instant call per intent; verification MUST be demonstrable to an operator, not a review narrative.
 
 ## Verification tips
 - When a repo adopts this pack, run the README Checks project-docs command early; keep external-service procedures in the owning skill or integration folder.

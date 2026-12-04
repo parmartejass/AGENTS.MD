@@ -1,9 +1,7 @@
-from __future__ import annotations
-
 from collections.abc import Mapping
 from pathlib import Path
 
-from scripts.check_governance_core._engine import execute, resolve_documents_request
+from scripts.check_governance_core._engine import MODE_CHECKS, execute, resolve_documents_request
 from scripts.check_governance_core._results import check_result, document_result
 
 
@@ -23,47 +21,38 @@ def _request_error(request: object, allowed: frozenset[str]) -> str | None:
             return f"{field} must be a path string, Path, or null"
         if field in request and isinstance(value, (str, Path)) and not str(value).strip():
             return f"{field} must not be empty when provided"
-    if "mode" in allowed and not isinstance(request.get("mode", "full"), str):
+    if "mode" not in allowed:
+        return None
+    mode = request.get("mode", "full")
+    if not isinstance(mode, str):
         return "mode must be a string"
-    if "mode" in allowed and not isinstance(request.get("fail_on_safety_warnings", False), bool):
+    if not isinstance(request.get("fail_on_safety_warnings", False), bool):
         return "fail_on_safety_warnings must be a boolean"
+    if mode not in MODE_CHECKS:
+        return f"mode must be one of {', '.join(MODE_CHECKS)}"
+    if request.get("fail_on_safety_warnings") and mode != "full":
+        return "fail_on_safety_warnings is valid only in full mode"
     return None
 
 
-def run_checks(request: Mapping[str, object]) -> dict[str, object]:
-    """Run deterministic checks through the only supported programmatic boundary.
-
-    Inputs and outputs are plain data; the caller's mapping is not mutated. Unsupported
-    keys are rejected so extension remains an explicit public-contract change.
-    """
-
-    error = _request_error(request, _CHECK_REQUEST_KEYS)
+def _guarded(request: object, allowed: frozenset[str], run, failure, label: str) -> dict[str, object]:
+    error = _request_error(request, allowed)
     if error:
-        return check_result("FAILED_VALIDATION", [error])
+        return failure("FAILED_VALIDATION", [error])
     try:
-        return execute(dict(request))
+        return run(dict(request))
     except ValueError as exc:
-        return check_result("FAILED_VALIDATION", [str(exc)])
+        return failure("FAILED_VALIDATION", [str(exc)])
     except Exception as exc:  # public boundary converts crashes into explicit failure
-        return check_result("FAILED", [f"internal governance-check failure: {type(exc).__name__}: {exc}"])
+        return failure("FAILED", [f"internal {label} failure: {type(exc).__name__}: {exc}"])
+
+
+def run_checks(request: Mapping[str, object]) -> dict[str, object]:
+    """Unsupported keys are rejected so extension remains an explicit public-contract change."""
+
+    return _guarded(request, _CHECK_REQUEST_KEYS, lambda value: execute(value), check_result, "governance-check")
 
 
 def resolve_documents(request: Mapping[str, object]) -> dict[str, object]:
-    """Return the canonical router-owned governance research corpus.
-
-    Accepts ``repo_root`` and ``governance_root``; returns ``api_version``, terminal
-    ``status``, ``AGENTS.md`` and ``Orchestration.md`` followed by the ordered terminal
-    Markdown leaves reachable from ``docs/agents/agents_index.md``, and ``errors``.
-    Invalid, aliased, escaped, missing, cyclic, or duplicate topology returns an empty
-    document list and explicit failure.
-    """
-
-    error = _request_error(request, _DOCUMENT_REQUEST_KEYS)
-    if error:
-        return document_result("FAILED_VALIDATION", [], [error])
-    try:
-        return resolve_documents_request(dict(request))
-    except ValueError as exc:
-        return document_result("FAILED_VALIDATION", [], [str(exc)])
-    except Exception as exc:  # public boundary converts crashes into explicit failure
-        return document_result("FAILED", [], [f"internal governance-document resolution failure: {type(exc).__name__}: {exc}"])
+    return _guarded(request, _DOCUMENT_REQUEST_KEYS, lambda value: resolve_documents_request(value),
+                    lambda status, errors: document_result(status, [], errors), "governance-document resolution")

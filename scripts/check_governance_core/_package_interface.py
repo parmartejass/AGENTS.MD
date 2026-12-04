@@ -1,5 +1,3 @@
-from __future__ import annotations
-
 import ast
 from pathlib import Path
 
@@ -18,22 +16,9 @@ def _is_private(name: str) -> bool:
 
 
 def module_name_errors(path: Path, relative: str) -> list[str]:
-    """Private internals are ``_``-prefixed modules; ``test*`` modules are test-runner internals."""
-
     if path.name in {PACKAGE_ENTRY, _LAUNCHER} or path.stem.startswith(_INTERNAL_MODULE_PREFIXES):
         return []
     return [f"Python module inside a package must be a private `_` module or a `test*` module: {relative}"]
-
-
-def parse_module(path: Path, relative: str, store: DocumentStore) -> tuple[PythonModule | None, list[str]]:
-    text, read_error = store.read_text(path)
-    if text is None:
-        return None, [read_error or ""]
-    module, syntax_error = store.python_module(path, text)
-    if syntax_error is not None:
-        return None, [f"Python module cannot be parsed for packaged-folder witnesses: "
-                      f"{relative}:{syntax_error.lineno or 1}: {syntax_error.msg}"]
-    return module, []
 
 
 def _bound_public_names(tree: ast.Module) -> set[str]:
@@ -57,8 +42,6 @@ def _bound_public_names(tree: ast.Module) -> set[str]:
 
 
 def entry_errors(tree: ast.Module, relative: str) -> list[str]:
-    """``__init__.py`` declares ``__all__`` once; every public binding is listed; every entry is bound."""
-
     declarations = [node for node in tree.body if isinstance(node, ast.Assign) and len(node.targets) == 1
                     and isinstance(node.targets[0], ast.Name) and node.targets[0].id == "__all__"]
     if len(declarations) != 1:
@@ -75,30 +58,16 @@ def entry_errors(tree: ast.Module, relative: str) -> list[str]:
                      for name in sorted(bound - set(declared))]
 
 
-def _delegating_call(node: ast.stmt) -> ast.Call | None:
-    if isinstance(node, ast.Raise) and isinstance(node.exc, ast.Call) and isinstance(node.exc.func, ast.Name) \
-            and node.exc.func.id == "SystemExit" and len(node.exc.args) == 1 and isinstance(node.exc.args[0], ast.Call):
-        return node.exc.args[0]
-    if isinstance(node, ast.Expr) and isinstance(node.value, ast.Call):
-        call = node.value
-        if isinstance(call.func, ast.Attribute) and isinstance(call.func.value, ast.Name) \
-                and call.func.value.id == "sys" and call.func.attr == "exit" \
-                and len(call.args) == 1 and isinstance(call.args[0], ast.Call):
-            return call.args[0]
-        return call
-    return None
-
-
-def _is_main_guard(node: ast.stmt) -> bool:
-    return (isinstance(node, ast.If) and not node.orelse and isinstance(node.test, ast.Compare)
-            and isinstance(node.test.left, ast.Name) and node.test.left.id == "__name__"
-            and len(node.test.ops) == 1 and isinstance(node.test.ops[0], ast.Eq) and len(node.test.comparators) == 1
-            and isinstance(node.test.comparators[0], ast.Constant) and node.test.comparators[0].value == "__main__")
+def _delegated_name(node: ast.stmt) -> str | None:
+    call = node.exc if isinstance(node, ast.Raise) else node.value if isinstance(node, ast.Expr) else None
+    if isinstance(call, ast.Call) and ast.unparse(call.func) in {"SystemExit", "sys.exit"} and len(call.args) == 1:
+        call = call.args[0] if isinstance(call.args[0], ast.Call) else None
+    elif isinstance(node, ast.Raise):
+        call = None
+    return call.func.id if isinstance(call, ast.Call) and isinstance(call.func, ast.Name) else None
 
 
 def launcher_errors(tree: ast.Module, relative: str, package: str) -> list[str]:
-    """``__main__.py`` holds only imports and one guarded delegation to a member imported from its package entry."""
-
     error = f"Package launcher must only import and delegate to its package entry under the `__main__` guard: {relative}"
     entry_members: set[str] = set()
     guards: list[ast.If] = []
@@ -111,18 +80,16 @@ def launcher_errors(tree: ast.Module, relative: str, package: str) -> list[str]:
             if node.level == 1 and node.module is None or node.level == 0 and node.module == package:
                 entry_members.update(alias.asname or alias.name for alias in node.names)
             continue
-        if _is_main_guard(node):
+        if isinstance(node, ast.If) and not node.orelse and ast.unparse(node.test) == "__name__ == '__main__'":
             guards.append(node)
             continue
         return [error]
-    call = _delegating_call(guards[0].body[0]) if len(guards) == 1 and len(guards[0].body) == 1 else None
-    return [] if call is not None and isinstance(call.func, ast.Name) and call.func.id in entry_members else [error]
+    name = _delegated_name(guards[0].body[0]) if len(guards) == 1 and len(guards[0].body) == 1 else None
+    return [] if name in entry_members else [error]
 
 
 def _imports(import_nodes: tuple[ast.Import | ast.ImportFrom, ...], path: Path, bases: tuple[Path, ...]
              ) -> list[tuple[int, Path, str, tuple[str, ...]]]:
-    """Yield (line, import base directory, prefix dots, dotted segments) for every import statement."""
-
     found: list[tuple[int, Path, str, tuple[str, ...]]] = []
     for node in import_nodes:
         if isinstance(node, ast.Import):
@@ -141,8 +108,6 @@ def _imports(import_nodes: tuple[ast.Import | ast.ImportFrom, ...], path: Path, 
 
 def deep_import_errors(module: PythonModule, path: Path, bases: tuple[Path, ...], relative: str,
                        package_dirs: frozenset[Path]) -> list[str]:
-    """A private module may be imported only by modules of its own package folder."""
-
     errors: list[str] = []
     reported: set[tuple[int, Path]] = set()
     for line, base, dots, segments in _imports(module.imports, path, bases):
@@ -159,12 +124,16 @@ def deep_import_errors(module: PythonModule, path: Path, bases: tuple[Path, ...]
 
 def interface_errors(path: Path, root: Path, import_bases: tuple[Path, ...], relative: str, store: DocumentStore,
                      package_dirs: frozenset[Path]) -> list[str]:
-    """Run every AST witness for one module; absolute imports resolve against each declared root's parent."""
+    """Absolute imports resolve against each declared root's parent."""
 
     errors = module_name_errors(path, relative)
-    module, parse_errors = parse_module(path, relative, store)
-    if module is None:
-        return errors + parse_errors
+    text, read_error = store.read_text(path)
+    if text is None:
+        return errors + [read_error or ""]
+    module, syntax_error = store.python_module(path, text)
+    if module is None:  # parse_python returns a module or its SyntaxError
+        return errors + [f"Python module cannot be parsed for packaged-folder witnesses: "
+                         f"{relative}:{syntax_error.lineno or 1}: {syntax_error.msg}"]
     if path.name == PACKAGE_ENTRY:
         errors.extend(entry_errors(module.tree, relative))
     elif path.name == _LAUNCHER:

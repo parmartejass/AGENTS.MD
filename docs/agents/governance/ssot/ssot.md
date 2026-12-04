@@ -8,8 +8,8 @@ update_trigger: governance responsibilities change, a jurisdiction is added or d
 
 Jurisdiction: concept -> owner -> path routing for every cross-jurisdiction dependency; no concept policy is defined here.
 
-- Owner docs name a dependency only by its jurisdiction noun; this table resolves the noun, a concrete project owner resolves through the project architecture record, and the authority-decisions register is the next authority.
-- `AGENTS.md` "Resolve once before fan-out" owns canonical values: config maps roles to owners, the domain package owns the resolver every surface consumes, validation replays the owner and asserts equality, and raw evidence stays audit-only.
+- Owner docs MUST name a dependency only by its jurisdiction noun; this table resolves the noun, a concrete project owner resolves through the project architecture record, and the authority-decisions register is the next authority.
+- `AGENTS.md` "Resolve once before fan-out" owns canonical values: config maps roles to owners, the domain package owns the resolver every surface consumes, validation replays the owner and asserts equality, and raw evidence MUST stay audit-only.
 
 | Concept | Jurisdiction | Route |
 | --- | --- | --- |

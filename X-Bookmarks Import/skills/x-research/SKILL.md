@@ -9,7 +9,7 @@ This workspace skill operates `scripts/x_search.py`; lifecycle decisions follow 
 
 ## Usage
 
-`X_BEARER_TOKEN` is loaded by `x_runtime.load_env`. From the repository root (`--help` prints the synopsis from `write_usage`; example values are inputs, not defaults):
+`X_BEARER_TOKEN` is loaded by `x_runtime.load_env`. From the repository root (`--help` prints the synopsis from `_usage`; example values are inputs, not defaults):
 
 ```bash
 python3 "X-Bookmarks Import/skills/x-research/scripts/x_search.py" "AI agents" --days=3 --lang=en --no-retweets --emit=json --limit=50

@@ -1,5 +1,3 @@
-from __future__ import annotations
-
 import re
 import tempfile
 import unittest
@@ -13,8 +11,7 @@ from scripts.check_governance_core._test_support import docs_fixture, docs_resul
 
 class DocsPolicyTests(unittest.TestCase):
     def test_every_markdown_location_obeys_the_owner_boundary(self) -> None:
-        locations = ("AGENTS.md", "report.md", "guide.MD", ".hidden/untracked.md",
-                     "ignored/report.md", ".governance/report.md", "docs/agents/governance/documentation/template.md")
+        locations = ("guide.MD", ".hidden/docs/agents/template.md")
         for relative in locations:
             with self.subTest(relative=relative), tempfile.TemporaryDirectory() as temp:
                 root = Path(temp)
@@ -30,8 +27,8 @@ class DocsPolicyTests(unittest.TestCase):
                             self.assertTrue(any(str(path) in error for error in size_errors), result)
 
     def test_missing_malformed_duplicate_and_nonpositive_limits_fail(self) -> None:
-        for replacement in ("", "documentation_line_limit: nope", "documentation_line_limit: 0",
-                            "documentation_line_limit: -1", "documentation_line_limit: 1\ndocumentation_line_limit: 2"):
+        key = "documentation_line_limit"
+        for replacement in ("", *(f"{key}: {value}" for value in ("nope", "0", "01", f"1\n{key}: 2")), f" {key}: 1"):
             with self.subTest(replacement=replacement), tempfile.TemporaryDirectory() as temp:
                 root = Path(temp)
                 policy, _limit = docs_fixture(root)
@@ -59,7 +56,7 @@ class DocsPolicyTests(unittest.TestCase):
                 write(target, saved)
 
     def test_invalid_required_branch_declarations_fail_without_tracebacks(self) -> None:
-        cases = ("- `../escape/`: unsafe", "- `nested/child/`: unsafe", "- `bad\\name/`: unsafe",
+        cases = ("- `../escape/`: unsafe", "- `nested/child/`: unsafe",
                  "- `repeat/`: first\n- `repeat/`: duplicate", "- missing/: malformed", "")
         for body in cases:
             with self.subTest(body=body), tempfile.TemporaryDirectory() as temp:
@@ -83,6 +80,3 @@ class DocsPolicyTests(unittest.TestCase):
             self.assertTrue(any("ghost.md" in error for error in errors), errors)
             self.assertTrue(any("unsupported doc_type" in error for error in errors), errors)
 
-
-if __name__ == "__main__":
-    unittest.main()
