@@ -17,7 +17,7 @@ baseline:
 ```
 
 - Every lifecycle and cleanup wait is time-bounded under the declared contract, and cleanup runs in a context manager or `finally`.
-- Subprocesses: bounded captured output; a timeout or non-zero exit returns an explicit failed outcome; an expired bound kills and then reaps the child. `shell=True` is prohibited for owned processes; launch a validated executable path with an argument list.
+- Subprocesses: bounded captured output; a timeout or non-zero exit returns an explicit failed outcome and an expired bound kills and reaps the child; `shell=True` is prohibited, launching a validated executable with an argument list.
 - Owned processes are identified by PID plus start time captured before first use and placed in their containment object at creation (on Windows created suspended and assigned to the job before resuming); `CREATE_NEW_PROCESS_GROUP` is not containment.
-- Verify exit after a graceful stop. Forced termination targets only the containment object holding the validated owned PID, within a bounded timeout, after verified graceful-stop failure. Killing all processes of a kind, or attached or user-owned processes without recorded ownership, is prohibited; unprovable ownership returns `FAILED` or `SKIPPED + reason`.
-- Witnesses: `owned_pid`, `pid_before` and `pid_after` (PID plus start time), `contained_children_before` and `contained_children_after` (must be zero), `forced_termination_used` with reason, and `cleanup_result` (success or `FAILED_CLEANUP`).
+- Verify exit after a graceful stop; forced termination targets only the containment object holding the validated owned PID, within a bounded timeout. Killing processes by kind or without recorded ownership is prohibited; unprovable ownership returns `FAILED` or `SKIPPED + reason`.
+- Witnesses: `owned_pid`, `pid_before`/`pid_after`, `contained_children_after` (zero), `forced_termination_used` with reason, and `cleanup_result` (success or `FAILED_CLEANUP`).

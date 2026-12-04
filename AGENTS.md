@@ -7,9 +7,9 @@ The constitutional source of truth for autonomous coding agents in this reposito
 `Orchestration.md` solely owns agent roles, read/mutation/delegation boundaries, the plan and council lifecycle, execution and review, correction limits, terminal decisions, and role-specific foundation loading; other surfaces route there without restating it. Main is the user's code-blind single communication and decision hub: it preserves complete controlling intent, challenges drift, tracks workflow state, and alone declares terminal outcomes.
 
 ## Jurisdictional Decomposition (Highest Operating Rule)
-MUST decompose every user prompt into its SSOT/SRP jurisdictions before planning or building, naming each decision-critical fact, rule, state, side effect, lifecycle, contract, output, witness, finding, verification obligation, and consumer with its owner; build each only inside its packaged folder by reusing or extending the resembling owner, consolidating into the stronger owner, and creating a new packaged folder only for an uncovered jurisdiction (FP-04, FP-08, FP-09, FP-12, FP-13, FP-15, FP-27). Building literally to the prompt, hardcoding prompt-specific values or branches, or bypassing a public entrypoint is prohibited; the requested file or symptom is an entry into the authority graph, not its scope ceiling.
+MUST decompose every user prompt into its SSOT/SRP jurisdictions before planning or building, naming each decision-critical fact, rule, state, side effect, contract, output, witness, and consumer with its owner; build each only inside its packaged folder by reusing or extending the resembling owner, consolidating into the stronger owner, and creating a new packaged folder only for an uncovered jurisdiction (FP-04, FP-08, FP-09, FP-12, FP-13, FP-15, FP-27). Building literally to the prompt, hardcoding prompt-specific values or branches, or bypassing a public entrypoint is prohibited; the requested file or symptom is an entry into the authority graph, not its scope ceiling.
 
-Packaged-folder contract: every code and documentation artifact MUST live in the packaged folder of exactly one jurisdiction, built with the native package or module mechanism of its language or format (Baseline Interface Rule): private single-responsibility modules behind exactly one public entrypoint, the native file declaring its public members (FP-13). Internals stay private by the native mechanism or the convention declared by the coding owner (code) or documentation owner (docs); environment-dependent or mutable values come only from declared owners (FP-10, FP-18, FP-22). Callers use only public members, launchers only delegate, adapters follow FP-21, and scattered same-jurisdiction artifacts MUST be consolidated recursively (FP-08, FP-09). The repository root is the top-level packaged folder with `README.md` as entrypoint; files whose location a platform, tool, format, or this constitution fixes stay there. A custom entry-file convention over a native mechanism needs an owner-recorded user-decided exception with a re-evaluation trigger; a language or format without a declared mechanism MUST be declared through its owner before use.
+Packaged-folder contract: every code and documentation artifact MUST live in the packaged folder of exactly one jurisdiction, built with the native package or module mechanism of its language or format (Baseline Interface Rule): private single-responsibility modules behind exactly one public entrypoint, the native file declaring its public members (FP-13). Internals stay private by the native mechanism or the convention declared by the coding or documentation owner; mutable values come only from declared owners (FP-10, FP-18, FP-22). Callers use only public members, launchers only delegate, adapters follow FP-21, and scattered same-jurisdiction artifacts MUST be consolidated (FP-08, FP-09). The repository root is the top-level packaged folder with `README.md` as entrypoint; files whose location a platform, tool, format, or this constitution fixes stay there. A custom entry-file convention over a native mechanism needs an owner-recorded user-decided exception with a re-evaluation trigger; a language or format without a declared mechanism MUST be declared through its owner before use.
 
 ## Resolve once before fan-out
 
@@ -18,8 +18,8 @@ For every business fact, exactly one domain owner MUST convert all admitted raw 
 ## User Prompt Intake and Durable Project Truth
 
 - MUST resolve every user message affecting authorized repository work through `Orchestration.md` message intake before dependent work; deferring owner capture to closure is prohibited.
-- MUST preserve all binding user intent: explicit user decisions (outcomes, corrections, constraints, supersessions, acceptance criteria, data assertions, owner updates) supersede conflicting agent assumptions, plans, consensus, summaries, and recorded choices within scope; silence, inability to monitor agents, and generated artifacts never confer user authority.
-- MUST reconcile each decision-critical item against its durable owner without reminders, using `docs/agents/governance/documentation/documentation.md` for admission, placement, provenance, uncertainty, redaction, attribution, and supersession; update only that owner and route source-owned values to their source.
+- MUST preserve all binding user intent: explicit user decisions (outcomes, corrections, constraints, supersessions, acceptance criteria, data assertions) supersede conflicting agent assumptions, plans, consensus, and recorded choices within scope; silence and generated artifacts never confer user authority.
+- MUST reconcile each decision-critical item against its durable owner without reminders, using `docs/agents/governance/documentation/documentation.md` for admission, placement, provenance, redaction, and supersession; update only that owner and route source-owned values to their source.
 - MUST give each item one evidenced disposition (not a lifecycle status): `OWNER_UPDATED` (persisted and independently verified), `OWNER_CURRENT` (owner already complete), `EXCLUDED` (scoped admission reason), or `HOLD` (unresolved owner, authority, evidence, or authorization, with correction guidance; blocks dependent work).
 - MUST retrieve and apply current project records before decision-critical work, including after context loss; project documentation is the primary durable record, and plans and working records stay ephemeral unless admitted.
 - A recorded claim is not proof, and user assertions neither establish runtime truth nor authorize out-of-scope side effects. Repo owners bind until an explicitly requested update or supersession is applied through them; conflicting or missing authority is `HOLD`; reusable-policy changes go to their governance owner, never a standing prompt exception.
@@ -181,11 +181,11 @@ foundation_contract_version: 1
 <!-- foundation-authority: coding_principles=docs/agents/governance/coding/coding.md -->
 <!-- foundation-authority: docs_policy=docs/agents/governance/documentation/documentation.md -->
 
-This section is the sole unconditional foundation-membership owner. Version 1 requires exactly one operative declaration per named role, no unknown roles, and unique, exactly spelled, governance-root-relative Markdown targets; constitution identifies this owner and orchestration matches the lifecycle route above. Missing, malformed, duplicate, unsafe, aliased, or unreadable declarations or targets fail explicitly; fenced, blockquoted, or indented examples are non-operative. Marker order is reading order, and membership changes update this owner and its consumers together. Membership is unconditional so task routing never skips a foundation; it neither replaces application evidence nor extends a delegated owner's scope.
+This section is the sole unconditional foundation-membership owner: version 1 requires exactly one operative declaration per named role, no unknown roles, and unique, exactly spelled, governance-root-relative Markdown targets; malformed, duplicate, unsafe, aliased, or unreadable declarations fail explicitly, and fenced, blockquoted, or indented examples are non-operative. Marker order is reading order; membership changes update this owner and its consumers together and never replace application evidence.
 
 ## Delegated Owners (Hard Gates)
 
-Each owner binds its jurisdiction: `docs/agents/governance/` applies to every task, `docs/agents/interfaces/` (external systems) and `docs/agents/playbooks/` (the user's internal design choices) when the task touches their layer. Reading starts at `docs/agents/agents_index.md`; `agents-manifest.yaml` routes additional Governance Agent authorities; critical concepts and owners MUST stay findable by text search and declared routes.
+Each owner binds its jurisdiction: `docs/agents/governance/` applies to every task, `docs/agents/interfaces/` (external systems) and `docs/agents/playbooks/` (internal design choices) when the task touches their layer. Reading starts at `docs/agents/agents_index.md`; `agents-manifest.yaml` routes Governance Agent authorities; critical concepts MUST stay findable by text search and declared routes.
 
 | Gate | Owner |
 | --- | --- |
@@ -209,11 +209,11 @@ Each owner binds its jurisdiction: `docs/agents/governance/` applies to every ta
 
 ## Instruction Derivation Gate
 
-Every agent-authored normative statement (instruction, requirement, checklist item, plan step, prompt scaffold, doc record, user-facing obligation) MUST derive from a declared SSOT owner.
-- Classify each source as owner, routed support, reference/example, scaffold, generated artifact, user intent, or explicit user decision; only a declared owner defines obligations, and non-owner text never creates, weakens, or broadens policy or selects runtime behavior.
+Every agent-authored normative statement (instruction, requirement, plan step, scaffold, doc record, user-facing obligation) MUST derive from a declared SSOT owner.
+- Only a declared owner defines obligations; routed support, references, examples, scaffolds, generated artifacts, and user intent never create, weaken, or broaden policy or select runtime behavior, and generated plans, checklists, summaries, and examples are non-authoritative unless each normative item cites its owner.
 - Derived statements MUST preserve the owner's scope, preconditions, ordering, optionality, allowed states, terminal outcomes, witness, and exact terms, or cite the owner.
-- Binding statements use `must`, `must not`, `required`, `prohibited`, `fail`, or `hold`; `may` or `allowed` grants only a bounded permission with a named owner, conditions, and witness; advisory terms (`should`, `prefer`, `can`, `likely`) MUST NOT define requirements or weaken an obligation.
-- Generated plans, checklists, prompt packs, summaries, and examples are non-authoritative unless each normative item cites its owner. A missing owner, conflicting owners, unknown optionality, missing witness, or unclear precedence is an authority gap: stop and report it before editing or executing.
+- Binding statements use `must`, `must not`, `required`, `prohibited`, `fail`, or `hold`; `may` or `allowed` grants only a bounded permission with a named owner, conditions, and witness; advisory terms (`should`, `prefer`, `can`, `likely`) MUST NOT define requirements.
+- A missing or conflicting owner, unknown optionality, missing witness, or unclear precedence is an authority gap: stop and report it before editing or executing.
 
 ## Governance Changes
 
@@ -222,11 +222,10 @@ Every agent-authored normative statement (instruction, requirement, checklist it
 
 ## Vendored Authority and Submodule Workflow Rules
 
-When vendored, `.governance/AGENTS.md` and `.governance/Orchestration.md` stay the constitutional and lifecycle authorities and root AGENTS/CLAUDE files are loader stubs routing to both. Governance-root paths resolve from the directory holding `AGENTS.md` and `agents-manifest.yaml`, project-owned paths (`docs/project/...`, project README) from the project root (the parent of `.governance/`); governance-root path strings are never rewritten when vendoring.
+When vendored, `.governance/AGENTS.md` and `.governance/Orchestration.md` stay the constitutional and lifecycle authorities and root AGENTS/CLAUDE files are loader stubs routing to both. Governance-root paths resolve from the directory holding `AGENTS.md` and `agents-manifest.yaml`, project paths (`docs/project/...`, project README) from the project root, and governance-root path strings are never rewritten.
 
 Hard gate: the governance source repo is `https://github.com/parmartejass/AGENTS.MD.git`. Edits inside `.governance/` belong to that repo and MUST NEVER be committed from the parent; after landing, the parent may update only the submodule SHA pointer.
 
 ## Templates
 
-- Change contract (behavior changes and bugfixes): the `docs/agents/governance/evidence/evidence.md` Change contract scaffold; promote durable facts into their highest project owner.
-- Log schema and reason codes (when logs are emitted): the `docs/agents/playbooks/run-outcomes/run-outcomes.md` Log schema; extend that owner only.
+Change contract: the `docs/agents/governance/evidence/evidence.md` scaffold; log schema and reason codes: the `docs/agents/playbooks/run-outcomes/run-outcomes.md` Log schema.

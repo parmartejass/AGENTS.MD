@@ -17,7 +17,7 @@ baseline:
 ```
 
 - The UI thread never blocks on long work or joins, never calls external systems, and is the only thread that updates widgets, using only drained queue messages.
-- Workers post bounded, coalesced progress, results, errors, cancellation state, and report pointers to the queue, and observe a cancel event through interruptible `Event.wait(timeout)` (never `time.sleep` in cancellable loops).
+- Workers post bounded, coalesced progress, results, and errors to the queue and observe a cancel event through `Event.wait(timeout)`, never `time.sleep`.
 - The drain callback reschedules itself through `after(...)`, stores the identifier, and cancels it on window destroy; `after(ms)` without a callback is prohibited.
 - Stop and close handlers set the cancel event and return immediately; worker joins run off the UI thread on shutdown with a bounded timeout and a recorded result. Shipping without cancellation is prohibited.
-- Scaffold: worker mechanism, queue message schema, queue bounds and backpressure, drain interval and destroy cancellation, stop mechanism, interruptible waits, and worker bounds with cleanup on cancel.
+- Scaffold: worker mechanism, queue schema and bounds, drain interval and destroy cancellation, stop mechanism, and cleanup on cancel.

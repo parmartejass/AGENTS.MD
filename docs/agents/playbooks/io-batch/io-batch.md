@@ -6,7 +6,7 @@ update_trigger: transformation authorization, bounded processing, or aggregation
 
 # I/O Batch Processing
 
-Jurisdiction: transformation authorization evidence, bounded processing, aggregation and merge integrity, and the batch task scaffold.
+Jurisdiction: transformation authorization, bounded processing, merge integrity, and the batch scaffold.
 
 ```yaml
 baseline:
@@ -18,19 +18,15 @@ baseline:
 
 ## Rules
 
-- Before mutation, repair, normalization, or removal, record the declared transformation contract, affected source identities, authorized value changes, and preservation witness; unresolved and unknown values keep their originals, and an apparent data defect is not authorization.
-- Read and cache only validated required ranges, recording bounds, counts, cache scope, and invalidation when caching affects correctness. Batches, chunks, and queues declare memory bounds, concurrency, deterministic ordering, timeout and cancellation, and cleanup; a full queue blocks or records an explicit drop. Dropping validation or hardcoding owner-owned ranges for speed is prohibited.
+- Before mutation, repair, normalization, or removal, record the transformation contract, affected source identities, authorized value changes, and preservation witness; unknown values keep their originals, and an apparent data defect is not authorization.
+- Read and cache only validated required ranges with recorded bounds and invalidation. Batches, chunks, and queues declare memory bounds, concurrency, ordering, timeout, cancellation, and cleanup; a full queue blocks or records an explicit drop; dropping validation or hardcoding owner-owned ranges for speed is prohibited.
 - Each unit of work carries an idempotency key from its input identity (never time, index, or randomness); retries reapply by key, a resume revalidates input identity against the checkpoint (`FAILED_VALIDATION` on change), and witness drift across attempts is corruption.
-- Select one most-deterministic backend before execution; an error or integrity failure returns a terminal outcome, never a backend switch. Size checks allow a configurable tolerance and pair with content witnesses such as counts and IDs.
+- One most-deterministic backend is selected before execution; failure returns a terminal outcome, never a backend switch. Size checks use a configurable tolerance paired with content witnesses such as counts and IDs.
 
 ## Scaffold
 
 ```
-- inputs (formats, locations, size), ordering and dedup, outputs, overwrite policy, run report location:
-- owners: constants, config, rules and validators, workflow runner (coordination only), run outcomes:
-- replace strategy (temp + atomic replace, backups), idempotency key and resume, checkpoint and commit point:
-- queue bound behavior, failure behavior (partial outputs, cleanup, logged reason):
-- bottleneck hypothesis, minimal levers, evidence plan:
-- preconditions, postconditions, failure modes:
-- acceptance: run outcomes, reconciled counts, and summary per run-outcomes; one failure-path check executed:
+- inputs, ordering, outputs, overwrite policy; owners of config, rules, runner, outcomes:
+- atomic replace, idempotency key, checkpoint; queue bound and failure behavior; bottleneck evidence plan:
+- acceptance: reconciled run outcomes per run-outcomes; one failure-path check executed:
 ```

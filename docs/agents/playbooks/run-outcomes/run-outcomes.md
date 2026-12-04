@@ -18,12 +18,12 @@ baseline:
 
 ## Outcomes and reconciliation
 
-- Each item reaches exactly one terminal outcome (`EXECUTED`, `SKIPPED`, `FAILED`) with reason and identifier, recorded once; silent skips are prohibited. Run results are `SUCCESS`, `PARTIAL_SUCCESS`, `FAILURE`, `CANCELLED`, or `TIMEOUT` (cancellation and a declared deadline are never `FAILURE`); reason codes belong to the application's runtime enum owner.
-- Runs reconcile `planned`, `eligible`, `executed`, `skipped`, and `failed` in code at `run_end`, a mismatch being a recorded `FAILURE`; an unknowable item universe is `FAILED_VALIDATION` (`UNKNOWN_ITEM_UNIVERSE`) unless the contract declares it. Zero eligible work is `SKIPPED + reason` or `FAILED` unless a visible no-op is declared (`SKIPPED + VALID_NOOP`), never `SUCCESS`; best-effort loops surface partial failure at run level with per-item artifacts and paths.
+- Each item reaches exactly one terminal outcome (`EXECUTED`, `SKIPPED`, `FAILED`) with reason and identifier; silent skips are prohibited. Run results are `SUCCESS`, `PARTIAL_SUCCESS`, `FAILURE`, `CANCELLED`, or `TIMEOUT`; reason codes belong to the application's enum owner.
+- Runs reconcile `planned`, `eligible`, `executed`, `skipped`, and `failed` at `run_end`, a mismatch being `FAILURE`; an unknowable item universe is `FAILED_VALIDATION` (`UNKNOWN_ITEM_UNIVERSE`). Zero eligible work is `SKIPPED + reason` (`SKIPPED + VALID_NOOP` when declared) or `FAILED`, never `SUCCESS`; best-effort loops surface partial failure at run level.
 
 ## User-facing summary
 
-Show scope confirmation, progress for long work, the terminal outcome, output paths, skip or failure reasons, required user action, and the log or report pointer, without stack traces, raw payloads, or per-item floods; a degraded log or report sink is stated separately from the workflow outcome.
+Show scope, progress for long work, the terminal outcome, output paths, skip or failure reasons, required user action, and the log pointer, without stack traces, raw payloads, or per-item floods.
 
 ## Log schema
 
@@ -42,5 +42,5 @@ row_event | file_event (once per item at terminal state): ts, event, run_id, pha
 ```
 
 - Knowable-universe identity: `planned == executed + skipped + failed`.
-- A new reason code records its enum owner, identifier and meaning, extension entrypoint, affected emitters and consumers, and a validation witness; this scaffold never creates an enum owner (examples: `MISSING_REQUIRED_HEADER`, `SAVE_FAILED`, `PID_VALIDATION_FAILED`).
+- A new reason code records its enum owner, meaning, affected emitters and consumers, and a validation witness (examples: `MISSING_REQUIRED_HEADER`, `SAVE_FAILED`).
 - Witnesses: per-item outcome records, the visible terminal summary, and the reconciled run summary.

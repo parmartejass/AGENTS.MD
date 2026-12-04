@@ -5,7 +5,7 @@ OAuth 2.0 PKCE helper exporting your X bookmarks into `data/` (gitignored). X AP
 ## Setup
 
 1. Create a developer app with an OAuth 2.0 client ID and secret.
-2. Supply `X_CLIENT_ID` and `X_CLIENT_SECRET` as process variables or in an untracked `.env`. `x_runtime.load_env` uses the first `.env` found upward from the script directory (a repo-root `.env` only when no nearer one exists); process variables win and files are not merged.
+2. Supply `X_CLIENT_ID` and `X_CLIENT_SECRET` as process variables or in an untracked `.env`; `x_runtime.load_env` uses the nearest `.env` upward from the script directory, and process variables win.
 3. Run `cd "X-Bookmarks Import" && python3 fetch_bookmarks.py`. The first run opens a browser; the token is stored in **`.x_token.json`** (gitignored).
 
 ## Layout

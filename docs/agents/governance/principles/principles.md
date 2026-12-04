@@ -6,30 +6,28 @@ update_trigger: first-principles mechanics, retrieval and discovery rules, or th
 
 # Principles
 
-Jurisdiction: first-principles application before and during non-trivial work, role-bounded retrieval and discovery, and the baseline and supersession record schema.
+Jurisdiction: first-principles application, role-bounded retrieval and discovery, and the baseline and supersession schema.
 
 ## First-principles gate
 
-Required before any non-trivial implementation, mutation, or recommendation; record each item as task evidence and return `hold` when one cannot be resolved.
+Required before non-trivial implementation, mutation, or recommendation; record each item as task evidence and return `hold` when one cannot be resolved.
 
-- Model and scope: inputs, outputs, boundaries, owners, consumers, constraints, risks, failure states, side effects, magnitude, dependencies, blast radius, and completion evidence.
-- SSOT map: each decision-critical fact, state, side effect, and witness against its owner and the public contract it is consumed through; a second owner for an owned rule is prohibited.
-- Root cause: trace each defect to the earliest defective authority, contract, or boundary and fix it there so the error class becomes structurally impossible; findings mapping to one invariant are one defect; remove superseded duplicates in the same change. When a symptom-level patch is unavoidable, record why and the residual error class.
-- Derived task authority: non-trivial output is generated from and verified against a minimal control artifact (authority map, source map, extraction ledger, validation matrix, patch plan, or test fixture), never from the output itself.
-- Patch, do not fork: update the highest owning authority through an explicit patch or supersession; parallel docs, framework versions, or replacement structures are prohibited unless the user authorizes a new authority and supersedes the old one.
-- Proof obligations: preconditions, postconditions, and failure modes per affected contract, each naming its owner and witness; exact commands or deterministic manual checks, with at least one failure-path check where feasible.
-- Resources and performance: record timeouts and cancellation for bounded operations; release external resources in `finally` or a context manager and record the handle or PID cleanup; measure before choosing a design and never trade correctness, safety, or completeness for a target.
-- Design: DRY, KISS, YAGNI, separation of concerns, Law of Demeter, SOLID, and dependency inversion at every module boundary; the simplest complete design preserving explicit contracts.
+- Model: inputs, outputs, owners, consumers, constraints, risks, failure states, side effects, blast radius, and completion evidence, mapping each decision-critical fact to its single owner.
+- Root cause: fix each defect at the earliest defective authority, contract, or boundary so its error class becomes structurally impossible, and remove superseded duplicates in the same change; an unavoidable symptom-level patch records why and the residual error class.
+- Derived authority: non-trivial output is generated from and verified against a minimal control artifact (authority map, validation matrix, or fixture), never from the output itself.
+- Patch, do not fork: update the highest owning authority through an explicit patch or supersession; parallel docs or replacement structures need user authorization that supersedes the old authority.
+- Proof: preconditions, postconditions, and failure modes per affected contract with owner and witness, verified by exact commands or deterministic manual checks, including a failure path where feasible.
+- Resources and performance: bound operations with timeouts and cancellation, release external resources in `finally` or a context manager, and measure before choosing a design without trading correctness for a target.
+- Design: the simplest complete design (DRY, KISS, YAGNI, SOLID, separation of concerns, dependency inversion) preserving explicit contracts.
 
 ## Retrieval and discovery
 
-- Confirm the active role and source boundary before retrieval. Search results are candidates, never authority, and never satisfy a full-read obligation; verify the owning authority, matched manifest profile, edited files, witnessing checks, and remaining `UNKNOWN` facts.
-- Every source-reading agent records its role and read scope, owner sources read, verified paths or symbols, inaccessible sources with the resulting `HOLD`, and the verification evidence used. The Governance Agent also records matched profiles or fallback and the routed authorities read; when semantic search is available, `semantic_queries.<profile>` runs first if it adds context. Other roles never use the manifest to select sources.
+- Confirm the active role and source boundary before retrieval. Search results are candidates, never authority or a full read; record read scope, owner sources read, verified symbols, and inaccessible sources with the resulting `HOLD`. Only the Governance Agent uses the manifest, recording matched profiles and running `semantic_queries.<profile>` first when semantic search is available.
 - Bound every search by authorized root or keyed candidate set, ordering, validation, termination, and measured cost; cache validated lookups for the active scope and invalidate on change.
-- Read in full the edited file, the current owner of the changed responsibility, nearby tests, config owners, and callers, and `README.md` section "Checks" before choosing verification. Bounded section reads are allowed only for supporting candidates, which are read in full once they become governing or touched.
-- Detection lists stay in `agents-manifest.yaml`. Loaded instruction surfaces include `CLAUDE.md`, `.claude/CLAUDE.md`, `CLAUDE.local.md`, `.claude/rules/**`, their `@path` imports, auto-memory `MEMORY.md`, `.cursor/rules/**`, and `.codex/config.toml`.
-- Tickets, chat notes, external claims, cached search, and model memory need provenance and verification against their owner. Precedence: verified runtime evidence shows what happens; the declared code, config, or data owner sets the contract; the manifest wins only for governance-authority routing; `README.md` "Checks" wins for verification commands; binding user intent keeps its authority.
-- Prohibited: broad doc packs when a profile supplies the owner, one search as proof of absence, editing from an error message, summary, or stale memory, and treating routed non-owner documents as stronger than live code or config.
+- Read in full the edited file, the owner of the changed responsibility, nearby tests, config owners, callers, and `README.md` "Checks" before choosing verification; supporting candidates may be read by section until they become governing or touched.
+- Loaded instruction surfaces include `CLAUDE.md`, `.claude/rules/**`, their `@path` imports, `MEMORY.md`, `.cursor/rules/**`, and `.codex/config.toml`.
+- External claims and model memory need provenance and verification. Precedence: verified runtime evidence shows what happens; the declared owner sets the contract; the manifest wins only for governance routing; `README.md` "Checks" wins for verification commands.
+- Prohibited: broad doc packs when a profile supplies the owner, one search as proof of absence, editing from an error message, summary, or stale memory.
 
 ## Stable baseline interface
 

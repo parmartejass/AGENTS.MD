@@ -5,31 +5,23 @@ description: Use for X API retrieval or integration, such as finding posts, expo
 
 # X API Data Access
 
-Translate the user's requested data or action into a verified X API contract. For work in a governed repository, apply its resolved `AGENTS.md` and `Orchestration.md`; this skill supplies X-specific discovery and request mechanics only.
-
-## Request classification examples
-Examples include public-data research, account-scoped retrieval, resource management, and usage analysis. Classify the actual requested action and side effects; a subject name alone does not resolve access. "Export my bookmarks" raises account ownership and visibility questions, while "find discussion about this topic" raises search scope and time coverage.
-
-Use the references to evaluate documented app-only bearer, OAuth 2.0 Authorization Code with PKCE, or OAuth 1.0a support for the exact route; these are discovery cases, not permission to select a flow from memory.
+Translate the requested data or action into a verified X API contract. In a governed repository, apply its resolved `AGENTS.md` and `Orchestration.md`; this skill supplies X-specific discovery and request mechanics only.
 
 ## Source authority
-Current `docs.x.com` endpoint documentation and the authenticated account's service contract own supported operations, auth flows, scopes, fields, pagination, retention, quotas, and plan access. Local references are discovery aids, not an exhaustive capability catalog or a substitute for those authorities.
+Current `docs.x.com` documentation and the account's service contract own operations, auth, scopes, fields, pagination, retention, and quotas; the entrypoints below are discovery aids, and a link proves neither existence nor authorization. Classify the actual action and side effects: "export my bookmarks" raises account ownership and visibility, "find discussion about this topic" raises search scope and time coverage. App-only bearer, OAuth 2.0 PKCE, and OAuth 1.0a are discovery cases per route, never a flow chosen from memory.
 
 ## Request contract
-Before implementation or API execution, resolve and record:
-- requested data or action, account/resource scope, and authorized side effects;
-- exact endpoint and method, source URL, and verification date;
+Before implementation or execution, resolve and record:
+- requested data or action, account and resource scope, and authorized side effects;
+- endpoint, method, source URL, and verification date;
 - supported auth flow and required scopes for that endpoint and account;
-- requested fields, related-object expansion rules, and response/error shape;
-- pagination parameters, continuation mechanism, workload bounds, and termination condition;
-- applicable rate, retention, and plan constraints, with any unresolved access outcome.
+- fields, expansions, and response and error shape;
+- pagination, continuation, workload bounds, and termination;
+- rate, retention, and plan constraints, with any unresolved access outcome.
 
-Use the official [authentication mapping](https://docs.x.com/fundamentals/authentication/guides/v2-authentication-mapping) to resolve auth support. A locally unlisted capability requires authoritative discovery; missing or conflicting contract evidence requires an explicit unsupported or unresolved outcome with correction guidance. It does not permit guessing or alternate auth execution.
+A locally unlisted capability requires authoritative discovery; missing or conflicting evidence yields an explicit unsupported or unresolved outcome with correction guidance, never guessing or alternate auth. Public visibility does not prove app-only support; auth failures never authorize another method, repeated bad-token requests, or new consent scope.
 
-## Reference routing
-- [References](references/references.md): capability discovery entrypoints, auth and scope evidence, and response, pagination, completeness, and access verification.
+Entrypoints: [search](https://docs.x.com/x-api/posts/search/introduction), [timelines](https://docs.x.com/x-api/posts/timelines/introduction), [fields](https://docs.x.com/x-api/fundamentals/fields), [bookmarks](https://docs.x.com/x-api/posts/bookmarks/introduction), [user lookup](https://docs.x.com/x-api/users/lookup/integrate), [lists](https://docs.x.com/x-api/lists/list-lookup/introduction), [direct messages](https://docs.x.com/x-api/direct-messages/lookup/introduction), [media upload](https://docs.x.com/x-api/media/quickstart/media-upload-chunked), [usage](https://docs.x.com/x-api/usage/introduction), [authentication mapping](https://docs.x.com/fundamentals/authentication/guides/v2-authentication-mapping), [pagination](https://docs.x.com/xdks/python/pagination), [rate limits](https://docs.x.com/x-api/fundamentals/rate-limits); when one is stale, discover the current route.
 
 ## Execution evidence
-Requests MUST consume the resolved endpoint contract. Collect page/item counts, continuation state, error details, and the stop reason needed to reconcile the requested work. HTTP success alone does not establish complete retrieval; verify returned data and errors against the resolved response contract.
-
-Credential handling, retry authorization, resource bounds, and external-action authorization remain governed by the applicable host contract and `AGENTS.md`; this skill adds no permission or retry default. Verify one bounded authorized request and a relevant failure path when execution is in scope. When the task is planning only, report execution as unverified and retain the source-backed request contract as its evidence.
+Requests consume the resolved contract and collect page and item counts, continuation state, partial errors, requested versus returned IDs, and the stop reason; HTTP success or an empty page does not establish complete retrieval. Credentials, retries, and external actions stay governed by the host contract; this skill adds no permission or retry default. When execution is in scope, verify one bounded authorized request and a failure path; planning-only tasks report execution as unverified.

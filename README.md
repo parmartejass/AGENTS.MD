@@ -17,7 +17,7 @@ git -C .governance pull --ff-only origin main   # update the pack, then commit o
 git clone --recurse-submodules <repo-url>       # clone with the pack
 ```
 
-Create `AGENTS.md` and, for Claude Code, `CLAUDE.md` at the project root containing `@.governance/AGENTS.md` and `@.governance/Orchestration.md` (run `git submodule update --init --recursive` when `.governance/` is empty). Governance-root declarations resolve inside `.governance/`; project docs stay under the project's own `docs/project/`. Edits to `.governance/` are committed in the pack repo (`AGENTS.md` Submodule Workflow Rules). Setup commands are examples; mutations stay within the authorization resolved through `AGENTS.md` and `Orchestration.md`.
+Create `AGENTS.md` and, for Claude Code, `CLAUDE.md` at the project root containing `@.governance/AGENTS.md` and `@.governance/Orchestration.md` (run `git submodule update --init --recursive` when `.governance/` is empty). Project docs stay under the project's own `docs/project/`; edits to `.governance/` are committed in the pack repo (`AGENTS.md` Submodule Workflow Rules).
 
 ## Checks
 

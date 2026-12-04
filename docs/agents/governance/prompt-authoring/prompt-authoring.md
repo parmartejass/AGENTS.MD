@@ -23,7 +23,6 @@ Bugfix inputs when applicable: symptom, expected vs actual, MRE, regression fixt
 Requested output: <format, artifact, or concise summary>
 ```
 
-- An inaccessible or conflicting required owner is reported through Main; no substitute rule is invented. Mutable facts come from their declared source or config owner.
-- The scaffold never requires the user to name owner files or separately request documentation updates; unverified hints stay `Unknown`.
+- An inaccessible or conflicting required owner is reported through Main, never substituted; the scaffold never requires the user to name owner files, and unverified hints stay `Unknown`.
 - Replies to the user use few words and one item per line, with jurisdiction-named findings; a question to the user is a jurisdiction-level choice with a named default.
-- Carry-forward evidence is task input for a later user-started workflow and grants no execution or continuation authority.
+- Carry-forward evidence grants no execution or continuation authority.

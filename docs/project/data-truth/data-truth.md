@@ -16,7 +16,7 @@ update_trigger: data-truth ownership, provenance, validation, or routing changes
 - No project-owned data-truth cluster is declared in this governance-pack repo; material observations follow `AGENTS.md` Instruction Derivation Gate and the documentation owner.
 
 ## Change Rule
-- Add a branch-local owner subdoc only when a concrete data, config, default, or source-artifact truth must affect future behavior and no more specific owner holds it, recording owner and fact identifier, redacted provenance, verification status, validation expectation, and supersession trigger; unverified assertions stay labeled. Records added only to satisfy a checker, and fixed truth-kind taxonomies, are prohibited.
+- Add a branch-local owner subdoc only when a concrete data, config, or source-artifact truth must affect future behavior and no more specific owner holds it, recording owner, redacted provenance, verification status, and supersession trigger; records added only to satisfy a checker are prohibited.
 
 ## Verification
 - `data-truth_index.md` routes this branch; README Checks owns the project-doc and router commands.

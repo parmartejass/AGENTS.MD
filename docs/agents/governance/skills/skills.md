@@ -17,8 +17,8 @@ baseline:
 ```
 
 - Canonical bundles live at `docs/agents/governance/skills/<skill-name>/`, one level below this owner, identified by `SKILL.md`; nested bundle roots are prohibited. `<skill-name>` equals the frontmatter `name` (1-64 lowercase alphanumerics and single hyphens); a rename migrates links and installation consumers.
-- `SKILL.md` exposes purpose and activation, routing and instructions (lifecycle routed to its root owner without copying), support files by bundle-relative path, verified platform constraints and unsupported outcomes, and one deterministic verification path. Frontmatter conforms to the specification; `description` (1-1024 characters) leads with the activation condition. `allowed-tools` is experimental and never the only control on destructive or external actions.
-- Support files exist only for a declared need and are reachable from `SKILL.md`; generated outputs, machine-local state, credentials, and runtime artifacts are prohibited. Edit only the canonical bundle. References never replace full reads of governing sources.
+- `SKILL.md` exposes purpose and activation, instructions (lifecycle routed to its root owner), support files by bundle-relative path, verified platform constraints, and one deterministic verification path; `description` (1-1024 characters) leads with the activation condition, and `allowed-tools` is never the only control on destructive or external actions.
+- Support files exist only for a declared need and are reachable from `SKILL.md`; generated outputs, machine-local state, and credentials are prohibited. Edit only the canonical bundle.
 - Runtime limits and discovery come from the target runtime's current contract; no fallback budget or fixed ceiling is declared here.
-- An adapter record (format normalization only) names the consuming platform and verified contract, the normalization and why, tool, sandbox, permission, and context constraints, the installation owner and verification route, and affected routes; installation evidence goes to its project-doc owner.
+- An adapter record (format normalization only) names the consuming platform and verified contract, the normalization and why, permission constraints, and the installation owner and verification route.
 - Verification applies the specification format and README checks; structural checks never establish semantic compliance.
