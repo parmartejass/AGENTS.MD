@@ -1,52 +1,38 @@
 ---
 doc_type: playbook
 ssot_owner: docs/agents/playbooks/design-system/design-system.md
-update_trigger: the token set, scales, interaction states, keyboard model, or accessibility floor change
+update_trigger: token set, contrast, state, keyboard, layout, conformance, or feedback-presentation decisions change
 ---
 
 # Design System
 
-Jurisdiction: the declared design token set, visual scales, interaction states, keyboard and focus model, layout density and DPI basis, and the accessibility conformance floor for every user-facing surface.
+Jurisdiction: the declared design token set, interaction states, keyboard and focus model, layout and DPI basis, accessibility floor, and presentation and feedback design for every user-facing surface.
 
 ```yaml
 baseline:
-  interface: one DTCG-format token file (Design Tokens Format Module) as the sole source of style values
-  pattern: "every color, spacing, radius, type, elevation, and duration value is a named token resolved at startup; components consume semantic aliases, never raw values; themes are alias remaps of one global set"
-  reason: "the DTCG format is the vendor-neutral interchange for design decisions and is plain JSON loadable with no dependency; inline literals fork the visual system per screen and make contrast unverifiable"
-  exception: "a platform-owned system value (native theme color, system font metric) consumed directly when it is the accessibility-correct value and the token records that origin"
+  interface: the toolkit's native widgets styled from one DTCG-format token file (Design Tokens Format Module) as the sole source of style values
+  pattern: "every color, spacing, radius, type, elevation, and duration value is a named token resolved at startup; components consume semantic aliases, never raw values; themes are alias remaps of one global set; visible state presents drained run events and the owner-backed snapshot as recorded"
+  reason: "native widgets keep platform behaviour and input handling, DTCG is vendor-neutral plain JSON, and inline literals fork the visual system and make contrast unverifiable"
+  exception: "a platform-owned system value consumed directly when it is the accessibility-correct value and the token records that origin; a canvas-drawn widget set requires a recorded supersession"
 ```
 
-## Tokens
-- The token set MUST be two-layer: global raw values, semantic aliases for intent.
-- The token file MUST use the DTCG format with an explicit `$type` on every token.
-- Spacing MUST come from one declared base-unit scale and typography from one declared type ramp with a semantic role per step.
+## Tokens, color, and states
 
-## Contrast and color
-- Text MUST meet 4.5:1 contrast against its background (3:1 at or above 18.66 px bold or 24 px); control boundaries, focus indicators, and meaning-bearing non-text elements MUST meet 3:1.
-- Information MUST NOT be conveyed by color alone; every color-coded state MUST carry a text or shape witness.
-- Each theme MUST satisfy every contrast obligation independently.
+- Two-layer DTCG tokens (global raw values, semantic aliases) with explicit `$type`, one base-unit spacing scale, and one type ramp with a semantic role per step.
+- Text contrast 4.5:1 (3:1 at 18.66 px bold or 24 px and above); control boundaries, focus indicators, and meaning-bearing non-text 3:1, independently per theme. Color is never the only carrier of meaning.
+- Every interactive component defines rest, hover, focus, pressed, selected, disabled, and error states; all are keyboard-operable in reading order, focus is never trapped, every modal defines Escape and return focus, and a visible 3:1 focus indicator is never suppressed. Pointer targets are at least 24 by 24 DIP, primary actions 44 by 44.
+- Set process DPI awareness before the root window; tokens are DIP; layout stays usable at 200 percent text scale within a declared minimum window. Operator surfaces meet WCAG 2.2 AA, and an unmet criterion names its blocking platform limitation.
 
-## States and input
-- Every interactive component MUST define rest, hover, focus, pressed, selected, disabled, and error states.
-- Every interactive element MUST be reachable and operable by keyboard; Tab order MUST follow reading order; focus MUST NOT be trapped, and every modal MUST define its Escape and return-focus target.
-- A focused element MUST show a visible focus indicator at 3:1 that the theme does not suppress and author content does not obscure.
-- Every pointer target MUST be at least 24 by 24 device-independent pixels; primary actions MUST be 44 by 44.
+## Feedback
 
-## Layout and scale
-- Process-level DPI awareness MUST be set before the root window exists; token pixel values are device-independent pixels, and layout MUST remain usable at 200 percent text scale within a declared minimum window size.
+- An operator capability exposes a non-terminal surface (GUI or workbook template) bound to the same config snapshot; a terminal-only path is not complete.
+- Status, progress, and results stay current and present the workflow result as recorded, with the run-outcomes vocabulary and counts verbatim. Determinate progress needs a known denominator, otherwise indeterminate; error text names what failed and the corrective action.
 
-## Conformance floor
-- Operator surfaces MUST meet WCAG 2.2 AA; contrast, focus visibility, target size, and keyboard operability are the checked criteria.
-- A criterion recorded as not met MUST name the blocking platform limitation.
+## Scaffold
 
-## Design scaffold
 ```
-- token file path and format:
-- semantic aliases declared (surface, on-surface, accent, danger, warning, success, disabled):
-- theme set (light, dark) and contrast verification per theme:
-- type ramp roles and spacing base unit:
-- state definitions per interactive component:
-- keyboard map (tab order, mnemonics, Escape, return-focus target per modal):
-- DPI awareness mode, minimum window size, target sizes:
-- conformance floor and recorded unmet criteria with blocking limitation:
+- token file, semantic aliases, themes and per-theme contrast, type ramp and spacing unit:
+- state definitions per component; keyboard map (tab order, Escape, return focus):
+- DPI mode, minimum window, target sizes; conformance floor and unmet criteria:
+- controls; where each run-outcomes summary element shows; empty state per view; cancel behavior:
 ```

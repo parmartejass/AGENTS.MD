@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import argparse
 import logging
-import sys
+import logging.config
 from collections.abc import Sequence
 
 from scripts.check_governance_core._api import run_checks
@@ -28,10 +28,12 @@ def _parse_request(argv: Sequence[str]) -> dict[str, object]:
 def main(argv: Sequence[str]) -> int:
     """Command-line adapter: parse arguments, run the public contract, render the result to stdout."""
 
-    handler = logging.StreamHandler(sys.stdout)  # bound per call so a replaced stdout receives the report
-    handler.setFormatter(logging.Formatter("%(message)s"))
-    logger.handlers[:] = [handler]
-    logger.setLevel(logging.INFO)
+    logging.config.dictConfig({  # once per entrypoint call so a replaced stdout receives the report
+        "version": 1, "disable_existing_loggers": False,
+        "formatters": {"message": {"format": "%(message)s"}},
+        "handlers": {"stdout": {"class": "logging.StreamHandler", "stream": "ext://sys.stdout", "formatter": "message"}},
+        "loggers": {__name__: {"handlers": ["stdout"], "level": "INFO"}},
+    })
     result = run_checks(_parse_request(argv))
     for record in result["checks"]:  # type: ignore[union-attr]
         logger.info("%s: %s", record["id"], record["status"])

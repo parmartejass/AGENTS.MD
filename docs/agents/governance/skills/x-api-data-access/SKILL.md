@@ -10,7 +10,7 @@ Translate the user's requested data or action into a verified X API contract. Fo
 ## Request classification examples
 Examples include public-data research, account-scoped retrieval, resource management, and usage analysis. Classify the actual requested action and side effects; a subject name alone does not resolve access. "Export my bookmarks" raises account ownership and visibility questions, while "find discussion about this topic" raises search scope and time coverage.
 
-Use the auth/scopes reference to evaluate documented app-only bearer, OAuth 2.0 Authorization Code with PKCE, or OAuth 1.0a support for the exact route. These are discovery cases, not permission to select a flow from memory. The capabilities reference owns outcome-to-discovery examples; the limitations reference owns completeness and failure-diagnosis prompts.
+Use the references to evaluate documented app-only bearer, OAuth 2.0 Authorization Code with PKCE, or OAuth 1.0a support for the exact route; these are discovery cases, not permission to select a flow from memory.
 
 ## Source authority
 Current `docs.x.com` endpoint documentation and the authenticated account's service contract own supported operations, auth flows, scopes, fields, pagination, retention, quotas, and plan access. Local references are discovery aids, not an exhaustive capability catalog or a substitute for those authorities.
@@ -27,9 +27,7 @@ Before implementation or API execution, resolve and record:
 Use the official [authentication mapping](https://docs.x.com/fundamentals/authentication/guides/v2-authentication-mapping) to resolve auth support. A locally unlisted capability requires authoritative discovery; missing or conflicting contract evidence requires an explicit unsupported or unresolved outcome with correction guidance. It does not permit guessing or alternate auth execution.
 
 ## Reference routing
-- [Capabilities](references/capabilities/capabilities_index.md): documentation entrypoints for discovering the requested operation.
-- [Auth and scopes](references/auth-and-scopes/auth-and-scopes_index.md): evidence needed to resolve credentials and account scope.
-- [Limitations and gotchas](references/limitations-and-gotchas/limitations-and-gotchas_index.md): response, pagination, completeness, and access verification.
+- [References](references/references.md): capability discovery entrypoints, auth and scope evidence, and response, pagination, completeness, and access verification.
 
 ## Execution evidence
 Requests MUST consume the resolved endpoint contract. Collect page/item counts, continuation state, error details, and the stop reason needed to reconcile the requested work. HTTP success alone does not establish complete retrieval; verify returned data and errors against the resolved response contract.

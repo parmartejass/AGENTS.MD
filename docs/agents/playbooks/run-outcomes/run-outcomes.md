@@ -16,94 +16,32 @@ baseline:
   exception: none
 ```
 
-## Outcome vocabulary
-- Per-item outcome: `EXECUTED`, `SKIPPED`, or `FAILED`, always paired with a reason.
-- Every item MUST reach exactly one terminal outcome, recorded once at terminal state with its identifier.
-- Silent skips are prohibited; record `SKIPPED + reason` in the log or run report.
-- Run result: `SUCCESS`, `PARTIAL_SUCCESS`, `FAILURE`, `CANCELLED`, or `TIMEOUT`; user cancellation and a declared deadline MUST NOT be reported as `FAILURE`.
-- reason-code owner: the application's declared runtime enum owner.
+## Outcomes and reconciliation
 
-## Work reconciliation
-- Success and partial success MUST reconcile `planned`, `eligible`, `executed`, `skipped`, `failed`.
-- The reconciliation identity MUST be asserted in code at `run_end`; a mismatch is itself a recorded `FAILURE`.
-- A workflow with an unknowable work universe MUST fail validation.
-- An unknowable item universe MUST return `FAILED_VALIDATION` with `UNKNOWN_ITEM_UNIVERSE` or equivalent.
-- Continuing with an unknown universe is allowed only when the workflow contract declares the uncertainty.
-- Zero eligible work MUST return `SKIPPED + reason` or `FAILED` unless a valid no-op is declared.
-- A valid no-op MUST be visible as a terminal outcome with reason, for example `SKIPPED + VALID_NOOP`.
-- All-zero work MUST NOT be reported as `SUCCESS`.
-- Best-effort loops MUST record a terminal per-item outcome and reason.
-- Best-effort loops MUST reflect partial failure at the run level.
-- Record produced artifacts and paths per item.
+- Every item reaches exactly one terminal outcome, `EXECUTED`, `SKIPPED`, or `FAILED`, with a reason and identifier, recorded once; silent skips are prohibited. Run results are `SUCCESS`, `PARTIAL_SUCCESS`, `FAILURE`, `CANCELLED`, or `TIMEOUT`; cancellation and a declared deadline are never `FAILURE`. Reason codes belong to the application's declared runtime enum owner.
+- Runs reconcile `planned`, `eligible`, `executed`, `skipped`, and `failed`, asserted in code at `run_end`; a mismatch is a recorded `FAILURE`. An unknowable item universe returns `FAILED_VALIDATION` (`UNKNOWN_ITEM_UNIVERSE`) unless the contract declares the uncertainty.
+- Zero eligible work returns `SKIPPED + reason` or `FAILED` unless a valid no-op is declared and visible (`SKIPPED + VALID_NOOP`); all-zero work is never `SUCCESS`. Best-effort loops record per-item outcomes and surface partial failure at run level, with artifacts and paths per item.
 
 ## User-facing summary
-- User-facing surfaces MUST show input/scope confirmation.
-- User-facing surfaces MUST show progress or current phase for long work.
-- User-facing surfaces MUST show the terminal outcome.
-- User-facing surfaces MUST show the output/artifact path when produced.
-- User-facing surfaces MUST show the skip or failure reason.
-- User-facing surfaces MUST show the required user action.
-- User-facing surfaces MUST show the run/report/log pointer when applicable.
-- User feedback MUST stay concise and actionable; deep diagnostics stay in structured logs.
-- User feedback MUST NOT carry stack traces, raw payload dumps, or per-item floods.
-- A degraded or unavailable log/report sink MUST be stated in user feedback.
-- Degraded-sink feedback MUST preserve the workflow outcome separately.
+
+Show input and scope confirmation, progress or phase for long work, the terminal outcome, output paths, skip or failure reasons, the required user action, and the run, report, or log pointer. Keep it concise, without stack traces, raw payloads, or per-item floods; state a degraded log or report sink separately from the workflow outcome.
 
 ## Log schema
-- Required whenever logs are emitted.
-- Machine-debuggable runs MUST use this event contract.
-- `run_end` MUST be emitted from a `finally` so a run terminated by an unhandled exception still records its result.
 
-Run-level record (`run_start`, `run_end`):
-```
-- ts: ISO 8601 UTC with explicit offset
-- event: run_start | run_end
-- run_id
-- app, version, mode
-- inputs, outputs: objects
-- result: SUCCESS | PARTIAL_SUCCESS | FAILURE | CANCELLED | TIMEOUT
-- summary: by_outcome {executed, skipped, failed}; failed_by_phase {validation, commit, cleanup}; work_counts {planned, eligible, executed, skipped, failed}
-- timings_ms: object (monotonic-clock durations)
-- errors: array of {type, message, where, fatal}
-- resources: pids_before/after, handles_closed, quit_called, pid_forced_termination_used
-```
-- `resources` is selected by the lifecycle owner when external resources are in scope.
-- `resources` MUST carry a cleanup witness when selected.
-- Knowable universe identity: `work_counts.planned == work_counts.executed + work_counts.skipped + work_counts.failed`.
+Required whenever logs are emitted; `run_end` is emitted from `finally`.
 
-Phase transition record:
 ```
-- ts
-- event: phase_transition
-- run_id
-- phase
-- phase_seq
-- notes
-```
-- `notes` is included by the event owner when needed to explain the transition.
-- Core fields MUST retain the transition witness.
-
-Item-level record (`row_event` or `file_event`), emitted once per item at terminal state:
-```
-- ts, event, run_id, phase
-- item_id: row id or file path
-- outcome: EXECUTED | SKIPPED | FAILED
-- final_phase: VALIDATED | COMMITTED | FAILED_VALIDATION | FAILED_COMMIT | FAILED_CLEANUP
-- reason_code, reason_detail
-- evidence: object
-- write_effects: object
-- duration_ms
+run_start | run_end: ts (ISO 8601 UTC with offset), event, run_id, app, version, mode, inputs, outputs,
+  result (SUCCESS | PARTIAL_SUCCESS | FAILURE | CANCELLED | TIMEOUT),
+  summary {by_outcome, failed_by_phase {validation, commit, cleanup}, work_counts {planned, eligible, executed, skipped, failed}},
+  timings_ms (monotonic), errors [{type, message, where, fatal}],
+  resources {pids_before/after, handles_closed, quit_called, pid_forced_termination_used}  # when the lifecycle owner selects it, with a cleanup witness
+phase_transition: ts, event, run_id, phase, phase_seq, notes
+row_event | file_event (once per item at terminal state): ts, event, run_id, phase, item_id, outcome,
+  final_phase (VALIDATED | COMMITTED | FAILED_VALIDATION | FAILED_COMMIT | FAILED_CLEANUP),
+  reason_code, reason_detail, evidence, write_effects, duration_ms
 ```
 
-Reason-code owner resolution; this scaffold MUST NOT create an enum owner:
-```
-- Runtime enum/config owner reference and public contract:
-- Existing code identifier and meaning, or proposed extension:
-- Owner extension entrypoint and authorized change reference:
-- Affected emitters/consumers and migration or compatibility witness:
-- Validation command/manual witness and result confirming the owner-defined code is emitted and interpreted consistently:
-```
-- Example codes only, non-normative: `MISSING_REQUIRED_HEADER`, `DUPLICATE_HEADER`, `MISSING_INPUT_FILE`, `INVALID_IDENTIFIER_FORMAT`, `DUPLICATE_KEY_IN_INPUT`, `COM_WRITE_FAILED`, `SAVE_FAILED`, `EXCEL_QUIT_FAILED`, `PID_VALIDATION_FAILED`, `UNKNOWN_ITEM_UNIVERSE`, `VALID_NOOP`.
-
-## Witnesses
-- Runtime: per-item outcome records, user-visible terminal summary, run summary with work-count reconciliation.
+- Knowable-universe identity: `planned == executed + skipped + failed`.
+- A new reason code records its runtime enum owner and contract, existing or proposed identifier and meaning, extension entrypoint and authorization, affected emitters and consumers, and a validation witness; this scaffold never creates an enum owner. Example codes (non-normative): `MISSING_REQUIRED_HEADER`, `MISSING_INPUT_FILE`, `DUPLICATE_KEY_IN_INPUT`, `COM_WRITE_FAILED`, `SAVE_FAILED`, `PID_VALIDATION_FAILED`, `UNKNOWN_ITEM_UNIVERSE`, `VALID_NOOP`.
+- Witnesses: per-item outcome records, the visible terminal summary, and the reconciled run summary.

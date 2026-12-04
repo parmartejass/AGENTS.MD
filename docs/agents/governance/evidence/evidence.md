@@ -1,38 +1,21 @@
 ---
 doc_type: policy
 ssot_owner: docs/agents/governance/evidence/evidence.md
-update_trigger: truth layers, witness duties, verification floors, or performance evidence boundaries change
+update_trigger: truth layers, witnesses, verification floors, testing minimums, release evidence, performance, or scaffold fields change
 ---
 
 # Evidence
 
-Jurisdiction: truth layers, invariant witnesses, authority-application evidence, verification floors, rewrite risk, performance measurement, and the scannable output and change-contract scaffolds.
+Jurisdiction: truth layers, invariant witnesses, authority-application evidence, verification floors, testing minimums, rewrite risk, performance measurement, release and rollback evidence, and the change-contract and changelog scaffolds.
 
-## Truth layers
+## Truth layers and witnesses
 
-- Runtime truth (R): what happens at runtime - processes, files, memory, handles.
-- Semantic truth (S): what the system must do - invariants, contracts, rules.
-- Recorded truth (D): what artifacts claim - configs, logs, reports, docs.
-- First principles define S; SSOT governs authority in D.
-- Instrumentation binds R to S and D.
-- An invariant without a measurable witness recorded in D is invalid.
-- SSOT guarantees one authority wins on disagreement, not correctness.
+- Runtime truth (R) is what happens; semantic truth (S) is what must happen (invariants, contracts, rules); recorded truth (D) is what artifacts claim. First principles define S, SSOT governs authority in D, and instrumentation binds R to S and D. SSOT guarantees one authority wins, not correctness.
+- List every invariant a change affects or relies on (data, ordering, atomicity, idempotency, lifecycle, observability). Each declares what is measured, where it is recorded, and pass criteria, verifiable by tool or explicit manual check; an invariant without a recorded witness is invalid.
 
-## Invariants and witnesses
+## Authority-application witness
 
-- Required: list every invariant a change affects or relies on.
-- Use these categories: data, ordering, atomicity, idempotency, lifecycle, observability.
-- Each invariant MUST declare what is measured, where it is recorded, and the pass criteria.
-- Witnesses MUST be deterministically verifiable by tool or explicit manual check.
-
-## Authority-constrained reasoning
-
-- Treat authority inputs as binding minimum constraints for every decision-critical claim.
-- A stronger task-specific design is permitted only when authority-preserving.
-- Prohibited: changing future allowed behavior without an owner update.
-- Required for every non-trivial plan, implementation, review, remediation, or final decision: an authority-application witness.
-
-Authority-application witness fields:
+Authority inputs are binding minimum constraints; a stronger design is allowed only when authority-preserving, and changing future behavior needs an owner update. Every non-trivial plan, implementation, review, remediation, or final decision records:
 
 | Field | Content |
 |---|---|
@@ -41,108 +24,56 @@ Authority-application witness fields:
 | `decision_basis` | The rule that decided the outcome. |
 | `evidence` | Measured witness or command output proving application. |
 
-- Classify each decision-critical move, recommendation, finding, or go/no-go basis as `authority_required`, `authority_preserving`, `owner_update_required`, `authority_conflict`, or `unsupported`.
-- Return `hold` for missing relevant authority inputs or obligations.
-- Return `hold` for decision-critical `unsupported`, `authority_conflict`, or unresolved `owner_update_required`.
-- Prohibited: acknowledgment, including "read and followed docs", as a witness.
+Classify each decision-critical move as `authority_required`, `authority_preserving`, `owner_update_required`, `authority_conflict`, or `unsupported`; missing inputs, decision-critical `unsupported` or `authority_conflict`, or unresolved `owner_update_required` return `hold`. Acknowledgment ("read and followed docs") is never a witness. Non-trivial outputs use task-derived scannable structure that exposes inputs, owners, decisions, evidence, risks, status, and gaps.
 
-## Scannable output shape
+## Verification floors and testing
 
-- Non-trivial plans, reviews, implementation records, prompt scaffolds, and reports MUST use task-derived scannable structure.
-- Prohibited: undifferentiated prose for those outputs.
-- Make inputs, SSOT owners, decisions, evidence, risks, status, and gaps visually detectable.
-- Tiny conversational responses stay prose-only when none of those are in scope.
+- `README.md` Checks is the single command SSOT; add a repeatable command there before running it, otherwise record deterministic manual steps. Inventing commands is prohibited.
+- Docs-only: doc checks or a deterministic manual check. Behavior-neutral code: baseline checks for the area plus one targeted smoke test. Behavior change or feature: baseline checks, targeted tests, and one failure-path check, test-first where feasible.
+- I/O changes: one happy path on a copied representative real input, one I/O failure path (missing file, header or sheet, permission denied), confirmation in existing log and report locations that key stages, outcomes, and process cleanup are recorded, timing when performance is an acceptance criterion, and one real-file replay. When real input is infeasible, record why and use a deterministic surrogate plus an explicit failure-path witness. Source files are never mutated.
+- Fixtures are deterministic and sanitized of secrets, PII, and licensed data; production-derived fixtures are labeled masked with their origin. Golden comparisons normalize only generator nondeterminism; regenerating a golden file in the change that broke it needs recorded intent. A bugfix stores a regression fixture; changed lines meet existing coverage thresholds, which are never lowered.
+- Bugfix, performance, and behavior work ends with one recorded guard run of the full or declared smoke suite; the smoke suite runs the shipped public entry point non-interactively and owns no logic or expected values.
+- Durable bug truth goes to the highest owning project doc; executable evidence stays in tests, fixtures, and output.
 
-## Verification floors
-
-- The repo-root `README.md` Checks section is the single command SSOT.
-- Prohibited: inventing verification commands.
-- Add a repeatable command to README before running it; otherwise record deterministic manual steps.
-- Docs-only or formatting: run doc checks if present; otherwise record a deterministic manual check.
-- Behavior-neutral code change: baseline checks for the touched area plus one targeted smoke test; otherwise a deterministic manual check.
-- Behavior change or new feature: baseline checks, targeted tests for the new behavior, and one failure-path check.
-- Record durable bug and regression truth in the highest owning project doc; keep executable evidence in tests, fixtures, and output.
-- Shift-left baseline for new features and behavior changes: tests before merge, test-first where feasible, pre-mortem or failure-mode review, static checks, boundary contract tests, observability by design.
-- I/O or file-processing changes MUST meet the testing jurisdiction's real-file verification minimums.
-
-## Rewrite risk policy
-
-- A large rewrite amplifies risk by discarding proven invariants and is Prohibited unless all four witnesses hold.
-- Pre-existing invariants enumerated and preserved.
-- Old and new outputs comparable on frozen fixtures.
-- Staged rollout and rollback exist.
-- Performance and resource invariants measured.
-
-## Performance and speed
-
-- Record workload bounds before selecting a process design.
-- Record the bottleneck hypothesis - CPU, I/O, or round-trips.
-- Record the applicable cache, batch, chunk, or queue strategy and its invalidation rule.
-- Record memory and concurrency limits, deterministic ordering, cancellation, and cleanup.
-- Measure the complete operation: request, preparation, queue wait, processing, I/O, persistence, verification, cleanup.
-- Retain component timings alongside the end-to-end result.
-- Classify every measured operation against the constitutional near-instant completion target.
-- Preserve output-equivalence and failure-path witnesses when optimizing.
-- Report excluded or uninstrumented work as unverified, including model, platform, and network work.
-- A passing structural or reporting check does not establish performance attainment.
-
-## Performance hotspot scaffold
-
-- Trigger: manifest profile `perf_hotspots`.
-- Required when the task targets a known hotspot such as per-row loops or per-cell external calls; measure and locate the hotspot first, then record only the minimal lever set.
-
+```yaml
+baseline:
+  interface: the repeatable commands in the repository README Checks section
+  pattern: copied real input happy path, one failure path, one guard run, deterministic seeded fixtures, runner version pinned in the lockfile
+  reason: "one runner behind README Checks keeps every witness reproducible; it avoids ad hoc scripts and invented commands"
+  exception: none
 ```
-- goal: required outcome and timing witness
-- preservation_constraints: correctness/safety invariants that must survive
-- slow_class: CPU vs I/O vs round-trips
-- hotspot_location: symbol + file path + call sites
-- size_model: rows/items/files with worst-case bounds
-- lever_bulk: bulk ops; no per-cell COM, no row-wise dataframe loops
-- lever_cache: deterministic precomputed maps; key, scope, max size, invalidation
-- lever_scan: compute bounds once; remove repeated scans and parse passes
-- lever_batch: chunk with memory caps, timeouts, cancellation-aware cleanup
-- lever_concurrency: bounded workers, stable ordering, no races on shared outputs
-- precondition: inputs validated; schemas/headers known; config owners identified
-- postcondition: outputs identical or per spec; outcomes logged; resources cleaned
-- failure_path: one deterministic failure run (missing input / invalid header / permission denied)
-- timing_capture: same inputs, same environment; what measured, where recorded
-- bounds_witness: rows/items/files/bytes, memory/concurrency limits, chunk sizes
-- cache_batch_witness: cache scope/key/invalidation and batch strategy used
-- complexity_reasoning: big-O plus dominant constants when benchmarks are infeasible
-- correctness_witness: output equivalence on frozen representative fixtures
-- disconfirming_check: one edge case that could invalidate the optimization hypothesis
-- guard_check: measured improvement confirmed; full or smoke suite confirming nothing outside the hotspot broke
-```
+
+## Rewrite risk and performance
+
+- A large rewrite is prohibited unless pre-existing invariants are enumerated and preserved, old and new outputs compare on frozen fixtures, staged rollout and rollback exist, and performance and resource invariants are measured.
+- Record workload bounds, the bottleneck hypothesis (CPU, I/O, round-trips), cache, batch, chunk, or queue strategy with invalidation, memory and concurrency limits, ordering, cancellation, and cleanup. Measure the complete operation with component timings, classify it against the near-instant target, preserve output-equivalence and failure-path witnesses, and report uninstrumented work as unverified. Structural checks never prove performance.
+- Hotspot scaffold (manifest profile `perf_hotspots`): measure and locate first, then record `goal`, `preservation_constraints`, `slow_class`, `hotspot_location`, `size_model`, the minimal levers used (bulk, cache, scan, batch, concurrency), `timing_capture`, `bounds_witness`, `correctness_witness` on frozen fixtures, one `disconfirming_check`, and a `guard_check`.
 
 ## Change contract scaffold
 
-- Required for behavior changes and bugfixes; each filled field cites its owner and records scoped non-applicability.
+Required for behavior changes and bugfixes; each filled field cites its owner or records scoped non-applicability.
 
 ```
-- A_observed: observed behavior
-- A_expected: expected behavior
-- A_scope: rows/files/modules/users impacted
-- A_blast_radius: what else the change could impact
-- B_data_invariants: INV-D1..n
-- B_ordering_invariants: INV-O1..n
-- B_atomicity_invariants: INV-A1..n (all-or-nothing / two-phase commit)
-- B_idempotency_invariants: INV-I1..n
-- B_lifecycle_invariants: INV-L1..n (external resources)
-- B_observability_invariants: INV-OBS1..n (outcome/log completeness)
+- A_observed / A_expected / A_scope / A_blast_radius
+- B_invariants: data, ordering, atomicity (two-phase commit), idempotency, lifecycle, observability (INV-*)
 - C_witnesses: one row per invariant (ID | signal | where recorded | pass criteria)
-- D_authority_impacted: config / parser / writer / lifecycle / logger / reporting (Y or N each)
-- D_canonical_key_location: where the canonical definition lives when config is impacted
-- D_no_duplication_proof: removed / replaced by
-- G_rollout_owner: declared rollout or config owner and selected path
-- G_rollback_plan: how the change is reverted
-- G_data_safety: atomic writes, backups, temp plus rename
+- D_authority_impacted: config / parser / writer / lifecycle / logger / reporting (Y or N each), canonical key location, no-duplication proof
+- G_rollout_owner / G_rollback_plan / G_data_safety (atomic writes, backups, temp plus rename)
 ```
 
-Example witness rows (non-normative):
+Closure: every listed invariant has a passing witness and the applicable floor is met.
 
-| Invariant ID | Witness signal | Where recorded | Pass criteria |
-|---|---|---|---|
-| INV-L1 | Owned external PID exit and unrelated PID preservation | lifecycle-owner record | owned PID exited; unrelated processes preserved |
-| INV-A1 | No writes before validation complete | log.phase sequence | no write events before VALIDATED |
+## Release and closure record
 
-- Closure: every listed invariant has a passing witness and the applicable verification floor is met.
+- Release evidence names each owning jurisdiction and witness. Exercise the rollback path once against the release artifact (prior commit, feature flag, or deploy revert); an asserted-only path is unverified, and behavior changes verify rollback leaves consistent data.
+- After non-trivial work promotes durable facts, record closure in the project changelog owner (`SSOT-DEC-004`) with this field order:
+
+```
+- Change ID/date/status:
+- Closure statement:
+- Owner promotion references for durable facts or `N/A + reason`:
+- Changed surfaces grouped by owner:
+- Verification command/manual witness and result:
+- Residual risks/follow-up:
+- Commit/PR reference or `N/A + reason`:
+```

@@ -6,10 +6,16 @@ update_trigger: archived evidence or canonical owner routes change
 
 # Changelog History
 
-Index of closure records before CH-20261002-001, kept under the canonical [Changelog](changelog.md) owner. Superseded roles, paths, commands, and permissions in those records are not active instructions; current authority resolves through `AGENTS.md`, `Orchestration.md`, and README Checks. Full entry text: this file at commit `ad38a4b` and earlier (<https://github.com/parmartejass/AGENTS.MD/blob/ad38a4b/docs/project/changelog/history.md>).
+Index of closure records before CH-20261204-001, kept under the canonical [Changelog](changelog.md) owner. Superseded roles, paths, commands, and permissions in those records are not active instructions; current authority resolves through `AGENTS.md`, `Orchestration.md`, and README Checks. Full entry text: `changelog.md` at commit `99c1de4` for CH-20261002-001 through CH-20261024-001, and this file at commit `ad38a4b` for earlier records (<https://github.com/parmartejass/AGENTS.MD/blob/ad38a4b/docs/project/changelog/history.md>).
 
 | ID | Date | Title | Note |
 |---|---|---|---|
+| CH-20261024-001 | 2026-10-24 | Declare repository-root launchers as owner-recorded exceptions | `governance-core-root-launcher` marker; commit `99c1de4` |
+| CH-20261005-002 | 2026-10-05 | Restore lost fundamentals and consolidate instruction records | single owners restored and de-duplicated |
+| CH-20261005-001 | 2026-10-05 | Stabilize governance-core and stale project records | commit `94487dc` |
+| CH-20261004-001 | 2026-10-04 | Satisfy the packaged-folder rule inside governance-core | commit `f49e2fb` |
+| CH-20261003-001 | 2026-10-03 | Consolidate the native packaged-folder contract | commit `e11e55d` |
+| CH-20261002-001 | 2026-10-02 | Remove demonstrated instruction and implementation duplication | commit `ad38a4b` |
 | CH-20260928-001 | 2026-09-28 | Consolidate prompt intake before dependent work | owners: `AGENTS.md` intake block, `Orchestration.md` contract v3 |
 | CH-20260920-004 | 2026-09-20 | Consolidate resolve-once business semantics | owners: `AGENTS.md` Resolve once, ssot routing |
 | CH-20260920-003 | 2026-09-20 | Restore dropped intent and remove consolidation bloat | restored obligations dropped by the layer consolidation |

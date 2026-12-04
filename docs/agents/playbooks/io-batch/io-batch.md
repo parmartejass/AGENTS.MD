@@ -16,53 +16,21 @@ baseline:
   exception: "a full in-memory load only when the input bound is validated as small and enforced before the read, recorded as one supersession"
 ```
 
-## Transformation authorization evidence
-- Record the declared transformation contract before mutation, repair, normalization, or row/field removal.
-- Record affected source identities, authorized value changes, and the preservation witness.
-- Unresolved values and unknown inputs MUST retain their originals.
-- Route resolution and its explicit outcome through the owning input, schema, config, or rule contract.
-- An apparent data defect is not transformation authorization.
+## Rules
 
-## Bounded processing rules
-- Read and cache only validated required data ranges and lookups.
-- Record bounds, counts, cache scope, and invalidation trigger when caching affects correctness.
-- Batch, chunk, and queue processing MUST declare memory bounds, concurrency limits, deterministic output ordering, timeout/cancellation behavior, and cleanup behavior; a queue bound reached MUST block or Record an explicit drop.
-- Prohibited: optimizing by dropping validation, skipping real-data or domain checks, or hardcoding ranges owned by input/schema/config authorities.
+- Before mutation, repair, normalization, or removal, record the declared transformation contract, affected source identities, authorized value changes, and preservation witness; unresolved and unknown values keep their originals, and an apparent data defect is not authorization.
+- Read and cache only validated required ranges, recording bounds, counts, cache scope, and invalidation when caching affects correctness. Batches, chunks, and queues declare memory bounds, concurrency, deterministic ordering, timeout and cancellation, and cleanup; a full queue blocks or records an explicit drop. Dropping validation or hardcoding owner-owned ranges for speed is prohibited.
+- Each unit of work carries an idempotency key from its input identity (never time, index, or randomness); retries reapply by key, a resume revalidates input identity against the checkpoint (`FAILED_VALIDATION` on change), and witness drift across attempts is corruption.
+- Select one most-deterministic backend before execution; an error or integrity failure returns a terminal outcome, never a backend switch. Size checks allow a configurable tolerance and pair with content witnesses such as counts and IDs.
 
-## Aggregation and merge integrity
-- Each unit of work MUST carry a deterministic idempotency key derived from its input identity, never from wall-clock time, iteration index, or randomness; a retry re-applies by that key.
-- A resume MUST revalidate the input identity against the checkpoint and Return `FAILED_VALIDATION` when the input changed.
-- Witness drift across attempts MUST be treated as corruption.
-- One most-deterministic backend MUST be selected from the current SSOT before execution.
-- An explicit error or integrity failure MUST Return a terminal failed or skipped outcome, never a backend switch.
-- Size checks on optimized formats MUST allow a repo-configurable tolerance ratio.
-- Size checks MUST be paired with content-based witnesses (counts, IDs) where feasible.
+## Scaffold
 
-## Batch task scaffold
 ```
-- input formats (csv/json/jsonl/parquet/etc):
-- input locations (paths/globs):
-- expected size (files, rows, bytes):
-- ordering/dedup requirements:
-- output artifacts:
-- overwrite policy (append/replace/transactional):
-- run report location:
-- constants owner:
-- config owner:
-- rules/validators owner:
-- workflow/runner owner (runtime coordinator only):
-- run outcomes/report owner:
-- overwrite/replace strategy (temp + atomic replace, backups if required):
-- idempotency key derivation (input identity fields) and resume behavior:
-- checkpoint store location and commit point:
-- queue bound and behavior at bound (block or recorded drop):
-- failure behavior (partial outputs, cleanup, logged reason):
-- bottleneck hypothesis (disk/network/parse/serialize/CPU):
-- levers (minimal set that applies): streaming or chunking with bounded memory; cached lookups with declared invalidation; buffered writes; keyed join or dedup; bounded queue with backpressure:
-- evidence plan (deterministic timing or complexity verification):
-- preconditions (input paths, permissions, schemas/headers):
-- postconditions (artifacts produced, no partial corruption, cleanup complete):
-- failure modes (what fails, how logged, what is left on disk):
-- acceptance: run outcomes, reconciled counts, and user-facing summary recorded per the run-outcomes contract:
-- acceptance: failure-path check executed (missing input, invalid schema):
+- inputs (formats, locations, size), ordering and dedup, outputs, overwrite policy, run report location:
+- owners: constants, config, rules and validators, workflow runner (coordination only), run outcomes:
+- replace strategy (temp + atomic replace, backups), idempotency key and resume, checkpoint and commit point:
+- queue bound behavior, failure behavior (partial outputs, cleanup, logged reason):
+- bottleneck hypothesis, minimal levers, evidence plan:
+- preconditions, postconditions, failure modes:
+- acceptance: run outcomes, reconciled counts, and summary per run-outcomes; one failure-path check executed:
 ```

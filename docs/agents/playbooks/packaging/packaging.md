@@ -12,23 +12,11 @@ Jurisdiction: how the distributable artifact is built from the locked source sta
 baseline:
   interface: one declared build command over the committed lockfile producing the distributable artifact
   pattern: "locked inputs; single build invocation; one version identity stamped into the artifact; timestamped signature; component inventory; artifact recorded in the changelog closure record"
-  reason: "one command over locked inputs is the only form in which a build is reproducible and its provenance checkable; it avoids per-machine build recipes and unverifiable artifacts"
+  reason: "one command over locked inputs is the only reproducible build with checkable provenance; it avoids per-machine recipes and unverifiable artifacts"
   exception: "a developer local build for inspection only, never distributed; Record it as non-release"
 ```
 
-## Version identity
-- The artifact version MUST have exactly one source in the repository.
-- The versioning scheme MUST be declared as SemVer or CalVer; a breaking change to a published contract MUST increment the major component.
-- Prohibited: shipping an artifact whose version is not greater than the previous release without a recorded downgrade decision.
-
-## Build
-- Embedded build timestamps MUST derive from a recorded source date, never wall-clock time, and a release MUST NOT be built from a dirty working tree.
-- The target platform tags, the minimum interpreter version, and the bundled third-party license set MUST be Recorded with the artifact.
-
-## Signing and provenance
-- Every distributed Windows executable and installer MUST be signed with an RFC 3161 timestamp; the signing route and its availability constraints MUST be Recorded per repository.
-- A machine-readable component inventory in a declared standard format MUST accompany every release.
-- Build provenance MUST Record the build platform, source revision, and inputs; published Python distributions MUST use trusted publishing with attestations where the index supports it.
-
-## Install and downgrade
-- An installer MUST declare whether downgrade installation is permitted and Record the flag that permits it.
+- The version has exactly one repository source and a declared SemVer or CalVer scheme; breaking a published contract increments the major component, and a non-increasing version needs a recorded downgrade decision.
+- Build timestamps derive from a recorded source date, never wall-clock; releases are never built from a dirty tree; record platform tags, minimum interpreter, and bundled license set.
+- Distributed Windows executables and installers are signed with an RFC 3161 timestamp, with the signing route recorded per repository. Every release carries a machine-readable component inventory in a declared standard format and provenance (platform, revision, inputs); Python distributions use trusted publishing with attestations where supported.
+- An installer declares whether downgrade is permitted and records the enabling flag.

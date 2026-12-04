@@ -1,5 +1,5 @@
 ---
-doc_type: policy
+doc_type: reference
 ssot_owner: docs/agents/interfaces/gui-toolkit/gui-toolkit.md
 update_trigger: GUI threading, queue drain, or cancellation mechanics change
 ---
@@ -8,7 +8,6 @@ update_trigger: GUI threading, queue drain, or cancellation mechanics change
 
 Jurisdiction: UI-thread safety, worker/queue threading mechanics, and cancellation mechanics.
 
-## Baseline
 ```yaml
 baseline:
   interface: the toolkit's native main-thread scheduler and queue drain
@@ -17,37 +16,8 @@ baseline:
   exception: none without a recorded supersession naming the verified gap
 ```
 
-## Invariants
-1. The UI thread MUST NOT block on long work, including thread joins.
-2. UI updates MUST occur only on the main thread.
-3. Workers MUST communicate through queue messages.
-4. Workers MUST observe a shutdown/cancel event.
-5. Cancellation waits MUST be interruptible; the cancellation owner MUST use `Event.wait(timeout)` or its declared equivalent and witness interruption on cancellation.
-6. Status, progress, and result feedback MUST be posted through the queue and MUST NOT block.
-
-## Required pattern
-- The UI thread starts the worker and schedules `after(...)` to drain the queue.
-- The worker posts bounded/coalesced progress, terminal results, errors, cancellation state, and run/report/log pointers to the queue.
-- The drain callback MUST reschedule itself, store the returned `after()` identifier, and cancel that identifier in the window destroy handler.
-- Worker joins MUST run off the UI thread on the shutdown path with a bounded timeout and a recorded result.
-- The UI thread updates widgets only from drained messages.
-- Stop and close handlers set the cancel event and return immediately; the UI polls completion via `after(...)`.
-
-## Forbidden patterns
-- Updating UI from a worker thread.
-- Invoking any external-system interface from the UI thread.
-- Shipping without a cancellation/shutdown mechanism.
-- Calling `join()` from UI event handlers.
-- Using `time.sleep(...)` in cancellable loops instead of `Event.wait(...)`.
-- Calling `after(ms)` without a callback on the UI thread.
-
-## Task scaffold
-```
-- worker mechanism:
-- queue message schema:
-- queue size and backpressure bounds:
-- drain interval and drain identifier cancelled on destroy:
-- stop/cancel mechanism (event + UI poll, no join on UI thread):
-- interruptible waits (Event.wait):
-- worker bounds (no unbounded threads, timeouts, guaranteed cleanup on cancel):
-```
+- The UI thread never blocks on long work or joins, never calls external systems, and is the only thread that updates widgets, using only drained queue messages.
+- Workers post bounded, coalesced progress, results, errors, cancellation state, and report pointers to the queue, and observe a cancel event through interruptible `Event.wait(timeout)` (never `time.sleep` in cancellable loops).
+- The drain callback reschedules itself through `after(...)`, stores the identifier, and cancels it on window destroy; `after(ms)` without a callback is prohibited.
+- Stop and close handlers set the cancel event and return immediately; worker joins run off the UI thread on shutdown with a bounded timeout and a recorded result. Shipping without cancellation is prohibited.
+- Scaffold: worker mechanism, queue message schema, queue bounds and backpressure, drain interval and destroy cancellation, stop mechanism, interruptible waits, and worker bounds with cleanup on cancel.
