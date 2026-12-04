@@ -6,8 +6,10 @@ sandbox_mode = "workspace-write"
 project_doc_max_bytes = 131072
 
 compact_prompt = """
-Summarize for continuation: full user intent, task state, evidence,
-open items, next action. Re-read AGENTS.md before resuming.
+Create a continuation summary preserving complete controlling user intent,
+task state, evidence, unresolved items, and next action. Before resuming,
+retrieve and apply current owner sources through the live AGENTS.md Mandatory
+Foundations declaration and its resolved Orchestration.md owner.
 """
 
 [features]
