@@ -30,17 +30,14 @@ class FoundationContractTests(unittest.TestCase):
             self.assertFalse(any("unexpectedly" in error for error in records[name]["errors"]), records[name])
 
     def test_live_standalone_and_contained_vendored_foundations(self) -> None:
-        live = REPOSITORY_ROOT
-        for name in ("governance", "manifest"):
-            self.assertEqual("PASSED", _records(live)[name]["status"])
+        live = _records(REPOSITORY_ROOT)
+        self.assertEqual(["PASSED"] * 2, [live[name]["status"] for name in ("governance", "manifest")])
         for relative in ("", ".governance"):
             with self.subTest(relative=relative), tempfile.TemporaryDirectory() as temp:
                 repo = Path(temp)
-                root = repo / relative
-                _fixture(root)
-                records = _records(root, repo=repo)
-                for name in ("governance", "manifest"):
-                    self.assertEqual("PASSED", records[name]["status"], records[name])
+                _fixture(repo / relative)
+                records = _records(repo / relative, repo=repo)
+                self.assertEqual(["PASSED"] * 2, [records[name]["status"] for name in ("governance", "manifest")], records)
 
     def test_missing_malformed_duplicate_and_unsupported_declarations(self) -> None:
         section, declared = live_foundations()
@@ -99,12 +96,9 @@ class FoundationContractTests(unittest.TestCase):
                 declared = _fixture(root)
                 value = declared["coding_principles"]
                 target = root / value
-                alternatives = {
-                    "absolute": target.as_posix(), "traversal": "../outside.md",
-                    "wrong_case": value.upper(), "stream": value + ":stream.md",
-                    "backslash": value.replace("/", "\\"), "trailing_space": value + " ",
-                    "non_markdown": "source.txt",
-                }
+                alternatives = {"absolute": target.as_posix(), "traversal": "../outside.md", "wrong_case": value.upper(),
+                                "stream": value + ":stream.md", "backslash": value.replace("/", "\\"),
+                                "trailing_space": value + " ", "non_markdown": "source.txt"}
                 if case in alternatives:
                     owner = root / declared["constitution"]
                     write(owner, owner.read_text(encoding="utf-8").replace("coding_principles=" + value, "coding_principles=" + alternatives[case]))
@@ -128,13 +122,13 @@ class FoundationContractTests(unittest.TestCase):
                 with self.subTest(role=role, location=location), tempfile.TemporaryDirectory() as temp:
                     root = Path(temp)
                     declared = _fixture(root)
-                    role_path = declared[role]
-                    value = (manifest_text(fallback_authorities=[role_path]) if location == "fallback" else manifest_text(
-                        profiles={"sample": {"detect": {"keywords": ["sample"]}, "authorities": [role_path]}}))
-                    write(root / "agents-manifest.yaml", value)
+                    profile = {"sample": {"detect": {"keywords": ["sample"]}, "authorities": [declared[role]]}}
+                    write(root / "agents-manifest.yaml", manifest_text(fallback_authorities=[declared[role]])
+                          if location == "fallback" else manifest_text(profiles=profile))
                     record = _records(root)["manifest"]
                     self.assertEqual("FAILED", record["status"], record)
                     self.assertTrue(any("mandatory foundation" in error for error in record["errors"]), record)
+
 
 if __name__ == "__main__":
     unittest.main()

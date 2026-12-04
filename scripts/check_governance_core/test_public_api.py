@@ -19,10 +19,7 @@ def governance_fixture(root: Path, manifest: str) -> None:
 class PublicApiContractTests(unittest.TestCase):
     def test_principles_structure_reports_failures_through_governance_only(self) -> None:
         source = live_principles_section()
-        block = re.search(
-            r"(?ms)^<!-- fundamental-principles:start -->\n.*?^<!-- fundamental-principles:end -->$",
-            source,
-        )
+        block = re.search(r"(?ms)^<!-- fundamental-principles:start -->\n.*?^<!-- fundamental-principles:end -->$", source)
         assert block is not None
         entries = re.findall(r"(?m)^### FP-[0-9]{2}$", block.group(0))
         declaration = re.search(r"`### FP-([0-9]{2})` through `### FP-([0-9]{2})`", source)
@@ -93,6 +90,8 @@ class PublicApiContractTests(unittest.TestCase):
             ({"governance_root": []}, "governance_root must be a path string, Path, or null"),
             ({"repo_root": " "}, "repo_root must not be empty when provided"),
             ({"governance_root": ""}, "governance_root must not be empty when provided"),
+            ({"governance_root": False}, "governance_root must be a path string, Path, or null"),
+            ({"repo_root": []}, "repo_root must be a path string, Path, or null"),
         )
         for function, provider, internal_label in (
             (run_checks, "execute", "governance-check failure"),
@@ -106,6 +105,7 @@ class PublicApiContractTests(unittest.TestCase):
             if function is run_checks:
                 cases.extend((
                     ({"mode": 1}, "mode must be a string"),
+                    ({"mode": []}, "mode must be a string"),
                     ({"fail_on_safety_warnings": "yes"}, "fail_on_safety_warnings must be a boolean"),
                     ({"mode": "unsupported"}, "mode must be one of full, docs, project_docs"),
                     ({"mode": "docs", "fail_on_safety_warnings": True}, "fail_on_safety_warnings is valid only in full mode"),
@@ -123,27 +123,12 @@ class PublicApiContractTests(unittest.TestCase):
                     self._assert_failure_envelope(function({}), function, status, error)
 
     def _assert_failure_envelope(self, result, function, status, error) -> None:
-        expected = {"api_version": 1, "status": status}
-        if function is run_checks:
-            expected.update({key: [] for key in ("checks", "planned", "eligible", "executed", "skipped", "failed")})
-        else:
-            expected["documents"] = []
-        expected["errors"] = [error]
+        keys = ("checks", "planned", "eligible", "executed", "skipped", "failed") if function is run_checks else ("documents",)
+        expected = {"api_version": 1, "status": status, **{key: [] for key in keys}, "errors": [error]}
         if function is run_checks:
             expected["warnings"] = []
         self.assertEqual(expected, result)
         self.assertEqual(list(expected), list(result))
-
-    def test_rejects_unknown_public_request_key(self) -> None:
-        result = run_checks({"unexpected": True})
-        self.assertEqual("FAILED_VALIDATION", result["status"])
-        self.assertIn("unsupported request key", result["errors"][0])
-
-    def test_rejects_invalid_public_request_value_types(self) -> None:
-        for request in ({"mode": []}, {"fail_on_safety_warnings": "false"}, {"repo_root": 42}):
-            with self.subTest(request=request):
-                result = run_checks(request)
-                self.assertEqual("FAILED_VALIDATION", result["status"], result)
 
     def test_handler_exception_preserves_work_universe(self) -> None:
         root = REPOSITORY_ROOT
@@ -152,10 +137,7 @@ class PublicApiContractTests(unittest.TestCase):
         self.assertEqual("FAILED", result["status"])
         self.assertEqual(1, result["api_version"])
         self.assertIs(result["planned"], result["eligible"])
-        self.assertEqual(
-            sorted(result["planned"]),
-            sorted([*result["executed"], *result["skipped"], *result["failed"]]),
-        )
+        self.assertEqual(sorted(result["planned"]), sorted([*result["executed"], *result["skipped"], *result["failed"]]))
         self.assertIn("manifest", result["failed"])
 
     def test_invalid_manifest_syntax_is_explicit_failure_not_traceback(self) -> None:
@@ -170,12 +152,6 @@ class PublicApiContractTests(unittest.TestCase):
                 self.assertTrue(any("agents-manifest.yaml: " in error and ("invalid JSON-subset YAML" in error or "duplicate" in error)
                                     for error in result["errors"]), result)
 
-    def test_document_resolution_rejects_invalid_root_types(self) -> None:
-        for request in ({"repo_root": []}, {"governance_root": False}, {"repo_root": ""}):
-            with self.subTest(request=request):
-                result = resolve_documents(request)
-                self.assertEqual("FAILED_VALIDATION", result["status"], result)
-
     def test_manifest_requires_string_metadata(self) -> None:
         for mutation in ({"description": {}}, {"update_trigger": []}, {"semantic_queries": {"sample": [""]}}):
             with self.subTest(mutation=mutation), tempfile.TemporaryDirectory() as temp:
@@ -185,8 +161,6 @@ class PublicApiContractTests(unittest.TestCase):
                 result = run_checks({"repo_root": str(root), "governance_root": str(root)})
                 manifest = next(record for record in result["checks"] if record["id"] == "manifest")
                 self.assertEqual("FAILED", manifest["status"], manifest)
-
-
 
 
 if __name__ == "__main__":

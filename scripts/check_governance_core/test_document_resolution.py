@@ -8,125 +8,60 @@ from scripts.check_governance_core import resolve_documents
 from scripts.check_governance_core._test_support import REPOSITORY_ROOT, install_root_authorities, write
 
 
-def corpus_fixture(root: Path) -> None:
+AGENTS_ROUTER = ("# Agents\n\n- [MCP](mcp/mcp_index.md) - MCP. Required when: using MCP.\n"
+                 "- [Workflow](workflow-registry/workflow-registry_index.md) - workflows. Required when: selecting workflows.\n")
+MCP_ROUTER = "# MCP\n\n- [Standards](00-mcp-standards/mcp-standards.md) - standards. Required when: using MCP.\n"
+
+
+def resolve(root: Path) -> dict:
+    return resolve_documents({"repo_root": str(root), "governance_root": str(root)})
+
+
+def corpus_fixture(root: Path, agents_router: str = AGENTS_ROUTER, mcp_router: str = MCP_ROUTER) -> None:
     install_root_authorities(root)
-    write(
-        root / "docs/agents/agents_index.md",
-        "# Agents\n\n"
-        "- [MCP](mcp/mcp_index.md) - MCP. Required when: using MCP.\n"
-        "- [Workflow](workflow-registry/workflow-registry_index.md) - workflows. "
-        "Required when: selecting workflows.\n",
-    )
-    write(
-        root / "docs/agents/mcp/mcp_index.md",
-        "# MCP\n\n"
-        "- [Standards](00-mcp-standards/mcp-standards.md) - standards. "
-        "Required when: using MCP.\n",
-    )
+    write(root / "docs/agents/agents_index.md", agents_router)
+    write(root / "docs/agents/mcp/mcp_index.md", mcp_router)
     write(root / "docs/agents/mcp/00-mcp-standards/mcp-standards.md", "# MCP Standards\n")
-    write(
-        root / "docs/agents/workflow-registry/workflow-registry_index.md",
-        "# Workflows\n\n"
-        "- [Registry](workflow-registry.md) - registry. Required when: selecting workflows.\n",
-    )
+    write(root / "docs/agents/workflow-registry/workflow-registry_index.md",
+          "# Workflows\n\n- [Registry](workflow-registry.md) - registry. Required when: selecting workflows.\n")
     write(root / "docs/agents/workflow-registry/workflow-registry.md", "# Workflow Registry\n")
 
 
 class DocumentResolutionTests(unittest.TestCase):
     def test_live_corpus_contains_mcp_and_skill_leaves(self) -> None:
-        root = REPOSITORY_ROOT
-        result = resolve_documents({"repo_root": str(root), "governance_root": str(root)})
+        result = resolve(REPOSITORY_ROOT)
         self.assertEqual("PASSED", result["status"], result)
-        self.assertIn(
-            "docs/agents/governance/mcp/mcp.md",
-            result["documents"],
-        )
-        self.assertIn(
-            "docs/agents/governance/skills/x-api-data-access/SKILL.md",
-            result["documents"],
-        )
+        for leaf in ("docs/agents/governance/mcp/mcp.md", "docs/agents/governance/skills/x-api-data-access/SKILL.md"):
+            self.assertIn(leaf, result["documents"])
 
     def test_corpus_is_router_ordered_and_manifest_independent(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
             corpus_fixture(root)
             write(root / "agents-manifest.yaml", "not: [valid: yaml\n")
-            result = resolve_documents({"repo_root": str(root), "governance_root": str(root)})
+            result = resolve(root)
             self.assertEqual("PASSED", result["status"], result)
-            self.assertEqual(
-                [
-                    "AGENTS.md",
-                    "Orchestration.md",
-                    "docs/agents/mcp/00-mcp-standards/mcp-standards.md",
-                    "docs/agents/workflow-registry/workflow-registry.md",
-                ],
-                result["documents"],
-            )
+            self.assertEqual(["AGENTS.md", "Orchestration.md", "docs/agents/mcp/00-mcp-standards/mcp-standards.md",
+                              "docs/agents/workflow-registry/workflow-registry.md"], result["documents"])
 
-    def test_directory_route_without_canonical_child_router_fails(self) -> None:
-        with tempfile.TemporaryDirectory() as temp:
-            root = Path(temp)
-            install_root_authorities(root)
-            write(
-                root / "docs/agents/agents_index.md",
-                "# Agents\n\n- [MCP](mcp/) - MCP. Required when: using MCP.\n",
-            )
-            (root / "docs/agents/mcp").mkdir(parents=True)
-            result = resolve_documents({"repo_root": str(root), "governance_root": str(root)})
-            self.assertEqual("FAILED", result["status"], result)
-            self.assertEqual([], result["documents"])
-            self.assertTrue(any("canonical child router" in error for error in result["errors"]), result)
-
-    def test_dead_router_target_fails_with_empty_corpus(self) -> None:
-        with tempfile.TemporaryDirectory() as temp:
-            root = Path(temp)
-            corpus_fixture(root)
-            router = root / "docs/agents/agents_index.md"
-            write(
-                router,
-                router.read_text(encoding="utf-8")
-                + "- [Missing](missing/missing.md) - missing. Required when: missing.\n",
-            )
-            result = resolve_documents({"repo_root": str(root), "governance_root": str(root)})
-            self.assertEqual("FAILED", result["status"], result)
-            self.assertEqual([], result["documents"])
-            self.assertTrue(any("missing" in error for error in result["errors"]), result)
-
-    def test_wrong_case_directory_and_leaf_routes_fail_canonically(self) -> None:
-        mutations = (
-            ("mcp/mcp_index.md", "MCP/"),
-            ("00-mcp-standards/mcp-standards.md", "00-mcp-standards/MCP-STANDARDS.md"),
-        )
-        for old, new in mutations:
-            with self.subTest(new=new), tempfile.TemporaryDirectory() as temp:
+    def test_invalid_topology_fails_with_empty_corpus(self) -> None:
+        cases = {
+            "canonical child router": (AGENTS_ROUTER + "- [Empty](empty/) - empty. Required when: empty.\n", MCP_ROUTER),
+            "missing": (AGENTS_ROUTER + "- [Missing](missing/missing.md) - missing. Required when: missing.\n", MCP_ROUTER),
+            "noncanonical": (AGENTS_ROUTER.replace("mcp/mcp_index.md", "MCP/"), MCP_ROUTER),
+            "noncanonical spelling": (AGENTS_ROUTER, MCP_ROUTER.replace("mcp-standards.md", "MCP-STANDARDS.md")),
+            "duplicate route target": (AGENTS_ROUTER + "- [MCP again](mcp/mcp_index.md) - duplicate. Required when: duplicated.\n",
+                                       MCP_ROUTER),
+        }
+        for expected, routers in cases.items():
+            with self.subTest(expected=expected), tempfile.TemporaryDirectory() as temp:
                 root = Path(temp)
-                corpus_fixture(root)
-                for router in (
-                    root / "docs/agents/agents_index.md",
-                    root / "docs/agents/mcp/mcp_index.md",
-                ):
-                    text = router.read_text(encoding="utf-8")
-                    if old in text:
-                        write(router, text.replace(old, new))
-                result = resolve_documents({"repo_root": str(root), "governance_root": str(root)})
-                self.assertEqual("FAILED", result["status"], result)
-                self.assertEqual([], result["documents"])
-                self.assertTrue(any("noncanonical" in error for error in result["errors"]), result)
+                corpus_fixture(root, *routers)
+                (root / "docs/agents/empty").mkdir()
+                result = resolve(root)
+                self.assertEqual(("FAILED", []), (result["status"], result["documents"]), result)
+                self.assertTrue(any(expected in error for error in result["errors"]), result)
 
-    def test_duplicate_route_fails_instead_of_silently_deduplicating(self) -> None:
-        with tempfile.TemporaryDirectory() as temp:
-            root = Path(temp)
-            corpus_fixture(root)
-            router = root / "docs/agents/agents_index.md"
-            write(
-                router,
-                router.read_text(encoding="utf-8")
-                + "- [MCP again](mcp/mcp_index.md) - duplicate. Required when: duplicated.\n",
-            )
-            result = resolve_documents({"repo_root": str(root), "governance_root": str(root)})
-            self.assertEqual("FAILED", result["status"], result)
-            self.assertEqual([], result["documents"])
-            self.assertTrue(any("duplicate route target" in error for error in result["errors"]), result)
 
 if __name__ == "__main__":
     unittest.main()

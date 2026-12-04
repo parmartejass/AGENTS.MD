@@ -38,31 +38,17 @@ class MarkdownDocument:
     headings: tuple[Heading, ...]
 
     def section(self, title: str, *, level: int | None = None) -> "MarkdownDocument | None":
-        matches = [
-            heading
-            for heading in self.headings
-            if heading.title == title and (level is None or heading.level == level)
-        ]
+        matches = [heading for heading in self.headings if heading.title == title and level in {None, heading.level}]
         if len(matches) != 1:
             return None
         start = matches[0]
-        end_line = len(self.text.splitlines()) + 1
-        for heading in self.headings:
-            if heading.line > start.line and heading.level <= start.level:
-                end_line = heading.line
-                break
-        body = "\n".join(
-            line for line_no, line in self.operative_lines if start.line < line_no < end_line
-        )
-        return parse_markdown(body)
+        end_line = next((heading.line for heading in self.headings if heading.line > start.line and heading.level <= start.level),
+                        len(self.text.splitlines()) + 1)
+        return parse_markdown("\n".join(line for number, line in self.operative_lines if start.line < number < end_line))
 
     def markers(self, token: str) -> tuple[tuple[str, ...], tuple[str, ...]]:
-        """Return operative ``<!-- token value -->`` marker values and malformed-line errors.
-
-        The grammar is exact: single spaces around the token and a value without
-        surrounding whitespace. Blockquoted lines are non-operative examples, like
-        fenced and indented code.
-        """
+        """Return operative ``<!-- token value -->`` values and malformed-line errors (exact single-space grammar;
+        blockquoted lines are non-operative examples, like fenced and indented code)."""
 
         pattern = re.compile(rf"<!-- {re.escape(token)} (\S(?:.*\S)?) -->")
         values: list[str] = []
@@ -78,18 +64,11 @@ class MarkdownDocument:
         return tuple(values), tuple(errors)
 
     def positive_integer_declaration(self, key: str, owner_label: str) -> tuple[int | None, list[str]]:
-        declarations = [
-            line for _number, line in self.operative_lines
-            if line.strip().startswith(key)
-        ]
+        declarations = [line for _number, line in self.operative_lines if line.strip().startswith(key)]
         match = re.fullmatch(rf"{re.escape(key)}: ([1-9][0-9]*)", declarations[0]) if len(declarations) == 1 else None
         if match is None:
             return None, [f"{owner_label} must declare exactly one positive {key}"]
-        try:
-            return int(match.group(1)), []
-        except ValueError:
-            return None, [f"{owner_label} {key} is not a supported integer"]
-
+        return int(match.group(1)), []
 
 
 class DocumentStore:
@@ -118,12 +97,10 @@ class DocumentStore:
 
     def markdown(self, path: Path) -> tuple[MarkdownDocument | None, str | None]:
         resolved = self._resolve(path)
-        if resolved in self._markdown:
-            return self._markdown[resolved]
-        text, error = self.read_text(path)
-        result = (parse_markdown(text), None) if text is not None else (None, error)
-        self._markdown[resolved] = result
-        return result
+        if resolved not in self._markdown:
+            text, error = self.read_text(path)
+            self._markdown[resolved] = (parse_markdown(text), None) if text is not None else (None, error)
+        return self._markdown[resolved]
 
     def python_module(self, path: Path, text: str) -> tuple[PythonModule | None, SyntaxError | None]:
         """Parse one decoded Python source once per run; consumers share the tree and its import index."""
@@ -149,13 +126,11 @@ def parse_markdown(text: str) -> MarkdownDocument:
         if fence:
             marker = fence.group(1)
             if fence_char is None:
-                fence_char = marker[0]
-                fence_length = len(marker)
+                fence_char, fence_length = marker[0], len(marker)
             elif marker[0] == fence_char and len(marker) >= fence_length:
-                fence_char = None
-                fence_length = 0
+                fence_char, fence_length = None, 0
             continue
-        if fence_char is not None or line.startswith("    ") or line.startswith("\t"):
+        if fence_char is not None or line.startswith(("    ", "\t")):
             continue
         operative.append((line_no, line))
         match = _HEADING.match(line)
@@ -219,13 +194,8 @@ def router_targets(document: MarkdownDocument) -> tuple[list[str], list[str]]:
     return targets, errors
 
 
-def routed_markdown_corpus(
-    governance_root: Path,
-    store: DocumentStore,
-    available_markdown: Iterable[Path],
-    *,
-    reserved_paths: Iterable[Path] = (),
-) -> tuple[tuple[str, ...], list[str]]:
+def routed_markdown_corpus(governance_root: Path, store: DocumentStore, available_markdown: Iterable[Path], *,
+                           reserved_paths: Iterable[Path] = ()) -> tuple[tuple[str, ...], list[str]]:
     """Resolve terminal Markdown leaves depth-first from the canonical agents router topology."""
 
     docs_root = governance_root / AGENTS_DOCS_ROOT

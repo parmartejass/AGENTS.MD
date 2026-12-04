@@ -6,7 +6,7 @@ import unittest
 from pathlib import Path
 
 from scripts.check_governance_core._docs_checks import _required_project_paths, check_docs
-from scripts.check_governance_core._documents import DocumentStore, declared_doc_types, parse_markdown, router_targets
+from scripts.check_governance_core._documents import DocumentStore, parse_markdown
 from scripts.check_governance_core._inventory import RepositoryInventory
 from scripts.check_governance_core._test_support import docs_fixture, docs_result, write
 
@@ -72,14 +72,6 @@ class DocsPolicyTests(unittest.TestCase):
                 self.assertEqual("FAILED", result["status"], result)
                 self.assertTrue(any("Docs policy" in error for error in result["errors"]), result)
                 self.assertFalse(any("unexpectedly" in error for error in result["errors"]), result)
-
-    def test_router_target_and_doc_type_contract_helpers_reject_invalid_values(self) -> None:
-        router = parse_markdown("# Router\n\n- [ghost](ghost.md) - route. Required when: needed.\n")
-        targets, errors = router_targets(router)
-        self.assertEqual(["ghost.md"], targets)
-        self.assertEqual([], errors)
-        policy = "doc_type: policy|reference|runbook|playbook|decision|generated\n"
-        self.assertNotIn("nonsense", declared_doc_types(policy))
 
     def test_docs_check_rejects_dead_router_target_and_invalid_doc_type(self) -> None:
         with tempfile.TemporaryDirectory() as temp:

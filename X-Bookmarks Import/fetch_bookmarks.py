@@ -1,10 +1,6 @@
-"""
-X Bookmarks Fetcher - Last 15 days with full data.
-OAuth 2.0 PKCE user context. Zero external dependencies.
+"""Export the last DAYS_BACK days of X bookmarks with full data (OAuth 2.0 PKCE, standard library only).
 
-First run: opens browser for one-time auth, saves token.
-Subsequent runs: reuses saved token (auto-refreshes if expired).
-
+The first run opens a browser for authorization and saves the token; later runs reuse or refresh it.
 Usage: python3 fetch_bookmarks.py
 """
 
@@ -40,25 +36,14 @@ def main() -> None:
     if not CLIENT_ID or not CLIENT_SECRET:
         logger.error("X_CLIENT_ID and X_CLIENT_SECRET are required in .env.")
         raise SystemExit(1)
-
     since = datetime.now(timezone.utc) - timedelta(days=DAYS_BACK)
-    auth_config = AuthConfig(
-        client_id=CLIENT_ID,
-        client_secret=CLIENT_SECRET,
-        redirect_uri=REDIRECT_URI,
-        scopes=SCOPES,
-        token_file=TOKEN_FILE,
-    )
-
-    token = get_access_token(auth_config)
+    token = get_access_token(AuthConfig(CLIENT_ID, CLIENT_SECRET, REDIRECT_URI, SCOPES, TOKEN_FILE))
     user_id, username = fetch_current_user(token)
     logger.info("Logged in as @%s (ID: %s)", username, user_id)
-
     tweets, users, media, ref_tweets, polls = fetch_bookmarks(user_id, token, since)
     if not tweets:
         logger.info("No bookmarks in the last %s days.", DAYS_BACK)
         return
-
     enriched = enrich(tweets, users, media, ref_tweets, polls)
     enriched.sort(key=lambda tweet: tweet.get("created_at", ""), reverse=True)
     save_bookmarks(OUTPUT_DIR, enriched, since, days_back=DAYS_BACK)
