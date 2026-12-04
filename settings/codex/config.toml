@@ -1,0 +1,14 @@
+# Shared project-scoped Codex settings for this repository.
+# Keep user-global auth/history/preferences in the user-owned Codex home config.
+
+approval_policy = "on-request"
+sandbox_mode = "workspace-write"
+project_doc_max_bytes = 131072
+
+compact_prompt = """
+Summarize for continuation: full user intent, task state, evidence,
+open items, next action. Re-read AGENTS.md before resuming.
+"""
+
+[features]
+fast_mode = true
