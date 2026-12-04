@@ -85,23 +85,16 @@ class PublicApiContractTests(unittest.TestCase):
             self.assertEqual("PASSED", record["status"], record)
 
     def test_public_failure_envelopes_preserve_status_diagnostics_and_order(self) -> None:
-        root_cases = (
-            ({"repo_root": 42}, "repo_root must be a path string, Path, or null"),
+        root_cases = (({"repo_root": 42}, "repo_root must be a path string, Path, or null"),
             ({"governance_root": []}, "governance_root must be a path string, Path, or null"),
             ({"repo_root": " "}, "repo_root must not be empty when provided"),
             ({"governance_root": ""}, "governance_root must not be empty when provided"),
             ({"governance_root": False}, "governance_root must be a path string, Path, or null"),
-            ({"repo_root": []}, "repo_root must be a path string, Path, or null"),
-        )
-        for function, provider, internal_label in (
-            (run_checks, "execute", "governance-check failure"),
-            (resolve_documents, "resolve_documents_request", "governance-document resolution failure"),
-        ):
-            cases = [
-                (None, "request must be a mapping"),
-                ({"z": 1, "a": 1}, "unsupported request key(s): a, z"),
-                *root_cases,
-            ]
+            ({"repo_root": []}, "repo_root must be a path string, Path, or null"))
+        for function, provider, internal_label in ((run_checks, "execute", "governance-check failure"),
+            (resolve_documents, "resolve_documents_request", "governance-document resolution failure")):
+            cases = [(None, "request must be a mapping"), ({"z": 1, "a": 1}, "unsupported request key(s): a, z"),
+                *root_cases]
             if function is run_checks:
                 cases.extend((
                     ({"mode": 1}, "mode must be a string"),
@@ -115,11 +108,9 @@ class PublicApiContractTests(unittest.TestCase):
                     self._assert_failure_envelope(function(request), function, "FAILED_VALIDATION", error)
             for exception, status, error in (
                 (ValueError("contract rejection"), "FAILED_VALIDATION", "contract rejection"),
-                (RuntimeError("forced failure"), "FAILED", f"internal {internal_label}: RuntimeError: forced failure"),
-            ):
+                (RuntimeError("forced failure"), "FAILED", f"internal {internal_label}: RuntimeError: forced failure")):
                 with self.subTest(api=function.__name__, exception=type(exception).__name__), patch(
-                    f"scripts.check_governance_core._api.{provider}", side_effect=exception
-                ):
+                    f"scripts.check_governance_core._api.{provider}", side_effect=exception):
                     self._assert_failure_envelope(function({}), function, status, error)
 
     def _assert_failure_envelope(self, result, function, status, error) -> None:

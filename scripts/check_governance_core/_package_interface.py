@@ -65,8 +65,7 @@ def entry_errors(tree: ast.Module, relative: str) -> list[str]:
         return [f"Package entry must declare `__all__` exactly once at module level: {relative}"]
     value = declarations[0].value
     if not isinstance(value, (ast.List, ast.Tuple)) or any(
-        not isinstance(item, ast.Constant) or not isinstance(item.value, str) or not item.value for item in value.elts
-    ):
+        not isinstance(item, ast.Constant) or not isinstance(item.value, str) or not item.value for item in value.elts):
         return [f"Package entry `__all__` must be a list or tuple of non-empty string literals: {relative}"]
     declared = [item.value for item in value.elts if isinstance(item, ast.Constant)]
     bound = _bound_public_names(tree)

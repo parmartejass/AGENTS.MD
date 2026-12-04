@@ -47,12 +47,10 @@ class FolderArchitectureTests(unittest.TestCase):
         self.assertFalse(any("unexpectedly" in error for error in result["errors"]), result)
 
     def test_native_package_entry_is_required_below_declared_roots(self) -> None:
-        cases = {
-            "scripts/reporting/helper.py": "missing its native public entrypoint: scripts/reporting/__init__.py",
+        cases = {"scripts/reporting/helper.py": "missing its native public entrypoint: scripts/reporting/__init__.py",
             "scripts/group/sub/__init__.py": "missing its native public entrypoint: scripts/group/__init__.py",
             "scripts/tool.py": "inside a package below its declared source root: scripts/tool.py",
-            "scripts/__init__.py": "must contain packages, not be one: scripts/__init__.py",
-        }
+            "scripts/__init__.py": "must contain packages, not be one: scripts/__init__.py"}
         for relative, expected in cases.items():
             with self.subTest(relative=relative), tempfile.TemporaryDirectory() as temp:
                 root = Path(temp)

@@ -70,11 +70,8 @@ class FoundationContractTests(unittest.TestCase):
 
     def test_fenced_quoted_and_indented_examples_do_not_supply_membership(self) -> None:
         section, declared = live_foundations()
-        examples = (
-            "```md\n" + section + "```\n",
-            "\n".join("> " + line for line in section.splitlines()) + "\n",
-            "\n".join("    " + line for line in section.splitlines()) + "\n",
-        )
+        examples = ("```md\n" + section + "```\n", "\n".join("> " + line for line in section.splitlines()) + "\n",
+            "\n".join("    " + line for line in section.splitlines()) + "\n")
         for example in examples:
             for retain in (False, True):
                 with self.subTest(example=example[:20], retain=retain), tempfile.TemporaryDirectory() as temp:

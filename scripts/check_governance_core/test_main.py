@@ -60,9 +60,7 @@ class GovernanceCoreCliContractTests(unittest.TestCase):
         for line in (
             "python3 -B .governance/scripts/check_governance_core/check_governance_core_main.py --repo-root .\n",
             "`scripts.check_governance_core.check_governance_core_main` is the API.\n",
-            f"python3 -B -m {PACKAGE}_extra\n",
-            f"python3 -B -m {PACKAGE}.private_module\n",
-        ):
+            f"python3 -B -m {PACKAGE}_extra\n", f"python3 -B -m {PACKAGE}.private_module\n"):
             with self.subTest(line=line):
                 result = project_docs_result(README_BASE + line)
                 self.assertEqual("FAILED", result["status"], result)

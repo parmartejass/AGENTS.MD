@@ -4,11 +4,9 @@ import json
 from pathlib import Path
 
 from scripts.check_governance_core._docs_checks import (
-    DOCS_POLICY_PATH, _documentation_line_limit, _required_project_paths,
-)
+    DOCS_POLICY_PATH, _documentation_line_limit, _required_project_paths)
 from scripts.check_governance_core._documents import (
-    CONSTITUTION_PATH, ORCHESTRATION_PATH, parse_markdown, router_filename,
-)
+    CONSTITUTION_PATH, ORCHESTRATION_PATH, parse_markdown, router_filename)
 from scripts.check_governance_core._engine import DEFAULT_GOVERNANCE_ROOT
 from scripts.check_governance_core import run_checks
 
@@ -32,12 +30,10 @@ def write(path: Path, value: str | bytes) -> None:
 def manifest_text(authority: str = "docs/agents/other.md", **overrides: object) -> str:
     """Return a valid fixture manifest in the JSON subset of YAML; overrides replace top-level keys."""
 
-    data: dict[str, object] = {
-        "version": 3, "ssot_owner": "agents-manifest.yaml", "update_trigger": "routes change",
+    data: dict[str, object] = {"version": 3, "ssot_owner": "agents-manifest.yaml", "update_trigger": "routes change",
         "description": "frozen fixture", "routing_mode": "union", "fallback_authorities": [authority],
         "semantic_queries": {"sample": ["find the owner"]},
-        "profiles": {"sample": {"detect": {"keywords": ["sample"]}, "authorities": [authority]}},
-    }
+        "profiles": {"sample": {"detect": {"keywords": ["sample"]}, "authorities": [authority]}}}
     return json.dumps({**data, **overrides}, indent=2) + "\n"
 
 
@@ -56,11 +52,8 @@ def live_principles_section() -> str:
 
 
 def install_root_authorities(root: Path) -> None:
-    write(
-        root / CONSTITUTION_PATH,
-        f"# Agent\n\n<!-- orchestration-authority: {ORCHESTRATION_PATH} -->\n\n"
-        + live_principles_section(),
-    )
+    write(root / CONSTITUTION_PATH, f"# Agent\n\n<!-- orchestration-authority: {ORCHESTRATION_PATH} -->\n\n"
+        + live_principles_section())
     write(root / ORCHESTRATION_PATH, live_orchestration_text())
 
 

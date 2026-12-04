@@ -73,18 +73,13 @@ class AutoresearchConsumerTests(unittest.TestCase):
 
     def test_list_reports_full_loop_search_bound_from_corpus_and_topic_owner(self) -> None:
         consumer = self.consumer
-        with (
-            patch.object(consumer, "governance_files", return_value=("AGENTS.md", OWNED)),
+        with (patch.object(consumer, "governance_files", return_value=("AGENTS.md", OWNED)),
             patch.object(consumer, "extract_topics", return_value=[]),
             patch.object(consumer.sys, "argv", [str(SCRIPT), "--list"]),
-            patch.object(consumer, "write_stdout_line") as writer,
-        ):
+            patch.object(consumer, "write_stdout_line") as writer):
             consumer.main()
-        self.assertEqual(
-            f"Summary: documents=2, max_topics_per_file={consumer.MAX_TOPICS_PER_FILE}, "
-            f"maximum_full_loop_searches={2 * consumer.MAX_TOPICS_PER_FILE}",
-            writer.call_args_list[-1].args[0],
-        )
+        self.assertEqual(f"Summary: documents=2, max_topics_per_file={consumer.MAX_TOPICS_PER_FILE}, "
+            f"maximum_full_loop_searches={2 * consumer.MAX_TOPICS_PER_FILE}", writer.call_args_list[-1].args[0])
 
     @unittest.skipUnless(os.name == "nt", "Windows junction regression")
     def test_cached_corpus_member_is_revalidated_before_read(self) -> None:
@@ -95,11 +90,9 @@ class AutoresearchConsumerTests(unittest.TestCase):
             branch.parent.mkdir(parents=True)
             write(outside / "leaf.md", "# Outside Secret Topic\n")
             subprocess.run(["cmd", "/c", "mklink", "/J", str(branch), str(outside)], check=True, capture_output=True, timeout=10)
-            with (
-                patch.object(self.consumer, "REPO_ROOT", root),
+            with (patch.object(self.consumer, "REPO_ROOT", root),
                 patch.object(self.consumer, "governance_files", return_value=("docs/agents/branch/leaf.md",)),
-                self.assertRaises(self.consumer.UsageError),
-            ):
+                self.assertRaises(self.consumer.UsageError)):
                 self.consumer.extract_topics("docs/agents/branch/leaf.md")
 
 

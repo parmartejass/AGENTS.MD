@@ -8,8 +8,7 @@ from scripts.check_governance_core._docs_checks import check_docs, check_project
 from scripts.check_governance_core._documents import AGENTS_DOCS_ROOT, DOCS_ROOT, DocumentStore, routed_markdown_corpus
 from scripts.check_governance_core._folder_architecture import check_folder_architecture
 from scripts.check_governance_core._governance_checks import (
-    ROOT_AUTHORITIES, FoundationContract, check_governance, governance_contract_errors, resolve_foundations,
-)
+    ROOT_AUTHORITIES, FoundationContract, check_governance, governance_contract_errors, resolve_foundations)
 from scripts.check_governance_core._inventory import RepositoryInventory
 from scripts.check_governance_core._manifest import validate_manifest
 from scripts.check_governance_core._python_safety import check_python_safety

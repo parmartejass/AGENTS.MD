@@ -13,13 +13,8 @@ _SECRET = re.compile(r"(^|/)(\.env(?:\.(?:local|dev|prod|test))?|[^/]*(?:token|s
 _CITATION = re.compile("(?:\ue200|îˆ€)(?:cite|entity|image_group)")
 
 
-def check_repository(
-    repo_root: Path,
-    store: DocumentStore,
-    inventory: RepositoryInventory,
-    *,
-    enforce_tracked_ignored: bool = False,
-) -> list[str]:
+def check_repository(repo_root: Path, store: DocumentStore, inventory: RepositoryInventory, *,
+    enforce_tracked_ignored: bool = False) -> list[str]:
     tracked, inventory_error = inventory.tracked_paths(repo_root)
     if inventory_error:
         return [inventory_error]

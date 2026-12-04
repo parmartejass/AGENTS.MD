@@ -32,19 +32,15 @@ class RepositoryInventory:
 
     def __init__(self, repository_root: Path) -> None:
         self._requested_root = Path(os.path.abspath(Path(repository_root).expanduser()))
-        self.repository_root: Path | None = None
-        self.root_error: str | None = None
-        if not self._requested_root.is_dir():
-            self.root_error = f"repository root is not a directory: {self._requested_root}"
-        else:
-            self.repository_root = self._requested_root.resolve()
+        is_dir = self._requested_root.is_dir()
+        self.repository_root: Path | None = self._requested_root.resolve() if is_dir else None
+        self.root_error = None if is_dir else f"repository root is not a directory: {self._requested_root}"
         self._trees: dict[Path, tuple[tuple[InventoryEntry, ...], str | None]] = {}
         self._git: dict[tuple[Path, tuple[str, ...]], tuple[tuple[str, ...], str | None]] = {}
 
     def _contained(self, path: Path) -> tuple[Path | None, str | None]:
         if self.root_error:
             return None, self.root_error
-        assert self.repository_root is not None
         requested = Path(os.path.abspath(path.expanduser()))
         try:
             relative = requested.relative_to(self._requested_root)
@@ -59,10 +55,9 @@ class RepositoryInventory:
 
     def resolve_scan_root(self, root: Path) -> tuple[Path | None, str | None]:
         resolved, error = self._contained(root)
-        if error:
-            return None, error
-        assert resolved is not None
-        return (resolved, None) if resolved.is_dir() else (None, f"Repository inventory root is not a directory: {root}")
+        if error or resolved.is_dir():
+            return resolved, error
+        return None, f"Repository inventory root is not a directory: {root}"
 
     def validate_file(self, path: Path) -> tuple[Path | None, str | None]:
         """Validate one exactly spelled, contained, non-aliased regular repository file."""
@@ -70,7 +65,6 @@ class RepositoryInventory:
         resolved, error = self._contained(path)
         if error:
             return None, error
-        assert resolved is not None
         metadata = resolved.stat(follow_symlinks=False)
         if _is_alias(metadata) or metadata.st_nlink > 1:
             return None, f"Repository file must not be an alias: {path}"
@@ -84,15 +78,11 @@ class RepositoryInventory:
         resolved, error = self.resolve_scan_root(root)
         if error:
             return (), error
-        assert resolved is not None
-        if resolved in self._trees:
-            return self._trees[resolved]
-        for ancestor, (entries, tree_error) in self._trees.items():
-            if tree_error is None and ancestor in resolved.parents:
-                result = (tuple(entry for entry in entries if resolved in entry.path.parents), None)
-                self._trees[resolved] = result
-                return result
-        self._trees[resolved] = self._walk(resolved)
+        if resolved not in self._trees:
+            ancestor = next((entries for path, (entries, tree_error) in self._trees.items()
+                             if tree_error is None and path in resolved.parents), None)
+            self._trees[resolved] = (self._walk(resolved) if ancestor is None else
+                                     (tuple(entry for entry in ancestor if resolved in entry.path.parents), None))
         return self._trees[resolved]
 
     @staticmethod
@@ -112,13 +102,11 @@ class RepositoryInventory:
                     metadata = item.stat(follow_symlinks=False)
                     if item.is_dir(follow_symlinks=True) and (_is_alias(metadata) or item.is_symlink()):
                         return (), f"Repository tree does not permit directory symlinks or aliases: {path}"
-                    if item.is_dir(follow_symlinks=False):
-                        if item.name not in NON_CONTENT_DIRS:
-                            collected.append(InventoryEntry(path, True, False, 0))
-                            children.append(path)
-                        continue
-                    alias = _is_alias(metadata) or metadata.st_nlink > 1
-                    collected.append(InventoryEntry(path, False, alias, metadata.st_size))
+                    if not item.is_dir(follow_symlinks=False):
+                        collected.append(InventoryEntry(path, False, _is_alias(metadata) or metadata.st_nlink > 1, metadata.st_size))
+                    elif item.name not in NON_CONTENT_DIRS:
+                        collected.append(InventoryEntry(path, True, False, 0))
+                        children.append(path)
                 pending.extend(reversed(children))
         except OSError as exc:
             return (), f"Unable to enumerate repository tree: {exc}"
@@ -126,12 +114,10 @@ class RepositoryInventory:
 
     def _family(self, root: Path, suffix: str, label: str) -> tuple[tuple[Path, ...], str | None]:
         entries, error = self.tree_entries(root)
-        if error:
-            return (), error
         members = [entry for entry in entries if not entry.is_directory and entry.path.suffix.lower() == suffix]
         alias = next((entry.path for entry in members if entry.is_symlink), None)
-        if alias is not None:
-            return (), f"{label} inventory does not permit file symlinks or aliases: {alias}"
+        if error or alias is not None:
+            return (), error or f"{label} inventory does not permit file symlinks or aliases: {alias}"
         if len(members) > MAX_FILES or sum(entry.size for entry in members) > MAX_FAMILY_BYTES:
             return (), f"{label} inventory exceeded its limit ({MAX_FILES} files or {MAX_FAMILY_BYTES} bytes)"
         return tuple(entry.path for entry in members), None
@@ -153,24 +139,20 @@ class RepositoryInventory:
         resolved, error = self.resolve_scan_root(root)
         if error:
             return (), error
-        assert resolved is not None
-        key = (resolved, arguments)
-        if key not in self._git:
-            self._git[key] = _run_git(resolved, arguments, label)
-        return self._git[key]
+        if (resolved, arguments) not in self._git:
+            self._git[(resolved, arguments)] = _run_git(resolved, arguments, label)
+        return self._git[(resolved, arguments)]
 
 
 def _run_git(root: Path, arguments: tuple[str, ...], label: str) -> tuple[tuple[str, ...], str | None]:
     if not (root / ".git").exists():
         return (), f"Repository checks require a Git worktree: {root}"
     try:
-        completed = subprocess.run(
-            ["git", "-C", str(root), *arguments], capture_output=True, timeout=GIT_TIMEOUT_SECONDS, check=False
-        )
+        completed = subprocess.run(["git", "-C", str(root), *arguments], capture_output=True,
+                                   timeout=GIT_TIMEOUT_SECONDS, check=False)
     except (OSError, subprocess.TimeoutExpired) as exc:
         return (), f"Unable to enumerate {label} with git ls-files: {exc}"
     if completed.returncode:
-        detail = completed.stderr[:1000].decode("utf-8", errors="replace")
-        return (), f"Unable to enumerate {label} with git ls-files: {detail}"
+        return (), f"Unable to enumerate {label} with git ls-files: {completed.stderr[:1000].decode('utf-8', errors='replace')}"
     values = (raw.decode("utf-8", errors="surrogateescape") for raw in completed.stdout.split(b"\0") if raw)
     return tuple(sorted(values, key=lambda value: (value.casefold(), value))), None

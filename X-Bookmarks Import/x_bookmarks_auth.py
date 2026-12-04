@@ -84,8 +84,7 @@ def _do_pkce_auth(config: AuthConfig) -> dict:
     _Handler.expected_state = state
     auth_url = "https://twitter.com/i/oauth2/authorize?" + urlencode({
         "response_type": "code", "client_id": config.client_id, "redirect_uri": config.redirect_uri,
-        "scope": config.scopes, "state": state, "code_challenge": challenge, "code_challenge_method": "S256",
-    })
+        "scope": config.scopes, "state": state, "code_challenge": challenge, "code_challenge_method": "S256"})
     server = HTTPServer(("127.0.0.1", 8765), _Handler)
     server.timeout = config.oauth_server_timeout_seconds
     try:

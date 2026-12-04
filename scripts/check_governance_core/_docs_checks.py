@@ -4,20 +4,9 @@ import re
 from pathlib import Path
 
 from scripts.check_governance_core._declared_paths import canonical_relative
-from scripts.check_governance_core._documents import (
-    AGENTS_DOCS_ROOT,
-    CONSTITUTION_PATH,
-    DOCS_ROOT,
-    PROJECT_DOCS_ROOT,
-    SKILL_FILENAME,
-    DocumentStore,
-    MarkdownDocument,
-    declared_doc_types,
-    frontmatter,
-    primary_leaf_filename,
-    router_filename,
-    router_targets,
-)
+from scripts.check_governance_core._documents import (AGENTS_DOCS_ROOT, CONSTITUTION_PATH, DOCS_ROOT, PROJECT_DOCS_ROOT,
+    SKILL_FILENAME, DocumentStore, MarkdownDocument, declared_doc_types, frontmatter, primary_leaf_filename,
+    router_filename, router_targets)
 from scripts.check_governance_core._inventory import RepositoryInventory
 
 

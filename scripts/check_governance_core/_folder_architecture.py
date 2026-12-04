@@ -3,8 +3,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from scripts.check_governance_core._declared_paths import (
-    canonical_relative, resolve_declared_directory, resolve_declared_file,
-)
+    canonical_relative, resolve_declared_directory, resolve_declared_file)
 from scripts.check_governance_core._documents import PROJECT_DOCS_ROOT, DocumentStore, MarkdownDocument
 from scripts.check_governance_core._inventory import RepositoryInventory
 from scripts.check_governance_core._package_interface import PACKAGE_ENTRY, interface_errors

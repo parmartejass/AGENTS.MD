@@ -10,10 +10,8 @@ from scripts.check_governance_core._inventory import RepositoryInventory
 
 
 MANIFEST_PATH = "agents-manifest.yaml"
-_TOP_LEVEL_KEYS = {
-    "version", "ssot_owner", "update_trigger", "description",
-    "routing_mode", "fallback_authorities", "semantic_queries", "profiles",
-}
+_TOP_LEVEL_KEYS = {"version", "ssot_owner", "update_trigger", "description",
+    "routing_mode", "fallback_authorities", "semantic_queries", "profiles"}
 _PROFILE_KEYS = {"detect", "authorities"}
 _DETECT_KEYS = {"keywords", "code_patterns", "file_globs", "signals"}
 
@@ -94,12 +92,8 @@ def _structure_errors(data: dict[str, Any]) -> tuple[list[str], list[tuple[str, 
     return errors, authority_lists
 
 
-def validate_manifest(
-    governance_root: Path,
-    store: DocumentStore,
-    inventory: RepositoryInventory,
-    mandatory_authorities: tuple[str, ...],
-) -> tuple[dict[str, Any] | None, list[str]]:
+def validate_manifest(governance_root: Path, store: DocumentStore, inventory: RepositoryInventory,
+    mandatory_authorities: tuple[str, ...]) -> tuple[dict[str, Any] | None, list[str]]:
     path, validation_error = inventory.validate_file(governance_root / MANIFEST_PATH)
     if validation_error:
         return None, [validation_error]

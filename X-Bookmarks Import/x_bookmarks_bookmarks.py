@@ -106,17 +106,14 @@ def save_bookmarks(output_dir: Path, enriched, since: datetime, *, days_back: in
     for index, tweet in enumerate(enriched, 1):
         author = tweet.get("author", {})
         metrics = tweet.get("public_metrics", {})
-        lines += [
-            f"[{index}] @{author.get('username', '?')} ({author.get('name', '?')})",
+        lines += [f"[{index}] @{author.get('username', '?')} ({author.get('name', '?')})",
             f"    Date: {tweet.get('created_at', '')[:19].replace('T', ' ')}",
             f"    URL:  {tweet.get('tweet_url', '')}",
             f"    Likes: {metrics.get('like_count', 0)} | RTs: {metrics.get('retweet_count', 0)} | "
             f"Replies: {metrics.get('reply_count', 0)} | Views: {metrics.get('impression_count', 'N/A')}",
             f"    Text: {tweet.get('note_tweet', {}).get('text') or tweet.get('text', '')}",
             *(f"    Media [{item.get('type', '?')}]: {item.get('url') or item.get('preview_image_url', '')}"
-              for item in tweet.get("media", [])),
-            "", "-" * 80, "",
-        ]
+            for item in tweet.get("media", [])), "", "-" * 80, ""]
     summary_path = output_dir / f"bookmarks_summary_{timestamp}.txt"
     with summary_path.open("w", encoding="utf-8") as handle:
         handle.write("\n".join(lines) + "\n")

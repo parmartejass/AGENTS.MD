@@ -98,12 +98,10 @@ def extract_topics(filepath):
 
 def search_x(query, limit=30):
     """Search X for recent tweets on a topic, retrying one 429 after the bounded delay."""
-    params = {
-        "query": f"{query} -is:retweet lang:en", "max_results": str(max(10, min(limit, 100))),
+    params = {"query": f"{query} -is:retweet lang:en", "max_results": str(max(10, min(limit, 100))),
         "start_time": (datetime.now(timezone.utc) - timedelta(days=7)).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "sort_order": "relevancy", "tweet.fields": "id,text,author_id,created_at,public_metrics,entities,note_tweet",
-        "expansions": "author_id", "user.fields": "username,name,public_metrics,verified,description",
-    }
+        "expansions": "author_id", "user.fields": "username,name,public_metrics,verified,description"}
     response = bearer_get(BEARER, SEARCH_URL, params)
     if response.status == 429:
         delay = parse_retry_delay_seconds(response.headers, default_seconds=60)

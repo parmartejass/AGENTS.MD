@@ -10,21 +10,10 @@ def canonical_relative(value: str) -> PurePosixPath | None:
     """Return an exactly spelled, safe, contained relative path with at least one part, or None."""
 
     declared = PurePosixPath(value)
-    if (
-        not value
-        or not declared.parts
-        or "\\" in value
-        or ":" in value
-        or declared.is_absolute()
+    if (not value or not declared.parts or "\\" in value or ":" in value or declared.is_absolute()
         or declared.as_posix() != value
-        or any(
-            part in {"", ".", ".."}
-            or part != part.strip()
-            or part != part.rstrip(" .")
-            or any(char in _UNSAFE_PATH_CHARS or ord(char) < 32 for char in part)
-            for part in declared.parts
-        )
-    ):
+        or any(part in {"", ".", ".."} or part != part.strip() or part != part.rstrip(" .")
+        or any(char in _UNSAFE_PATH_CHARS or ord(char) < 32 for char in part) for part in declared.parts)):
         return None
     return declared
 

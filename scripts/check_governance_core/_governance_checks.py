@@ -6,8 +6,7 @@ from pathlib import Path
 
 from scripts.check_governance_core._declared_paths import resolve_declared_file
 from scripts.check_governance_core._documents import (
-    AGENTS_DOCS_ROOT, CONSTITUTION_PATH, ORCHESTRATION_PATH, DocumentStore, MarkdownDocument, router_filename,
-)
+    AGENTS_DOCS_ROOT, CONSTITUTION_PATH, ORCHESTRATION_PATH, DocumentStore, MarkdownDocument, router_filename)
 from scripts.check_governance_core._inventory import RepositoryInventory
 from scripts.check_governance_core._manifest import MANIFEST_PATH
 
