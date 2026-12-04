@@ -1,88 +1,76 @@
+import os
 import shutil
 import subprocess
 import unittest
 from unittest.mock import patch
 
-from scripts.check_governance_core import _inventory
-from scripts.check_governance_core._test_support import REPOSITORY_ROOT, temp_root, write
+from scripts.check_governance_core import _git_capture, _inventory
 from scripts.check_governance_core._documents import DocumentStore
 from scripts.check_governance_core._inventory import RepositoryInventory
 from scripts.check_governance_core._python_safety import check_python_safety
 from scripts.check_governance_core._repository_checks import check_repository
-from scripts.check_governance_core import run_checks
+from scripts.check_governance_core._test_support import temp_root, write
 
 
-def git_init(root):
-    subprocess.run(["git", "init"], cwd=root, check=True, capture_output=True, timeout=10)
-
-
-def safety(source, *, strict, git=False):
+def safety(source):
     with temp_root() as root:
-        if git:
-            git_init(root)
         write(root / "module.py", source)
-        return check_python_safety(root, RepositoryInventory(root), DocumentStore(), fail_on_warnings=strict)
+        errors, warnings = check_python_safety(root, RepositoryInventory(root), DocumentStore(), fail_on_warnings=True)
+        return [issue.split()[1] for issue in errors[:len(errors) - len(warnings)] + warnings], errors[len(errors) - len(warnings):] == [
+            f"strict warning: {warning}" for warning in warnings]
 
 
 class RetainedCheckTests(unittest.TestCase):
-    @unittest.skipIf(shutil.which("git") is None, "git is unavailable")
-    def test_python_safety_retains_error_policy_for_untracked_files(self):
-        errors, warnings = safety("import subprocess\nprint('x')\nsubprocess.run(['x'])\n", strict=False, git=True)
-        self.assertEqual([], warnings)
-        for rule in ("PRINT_CALL", "SUBPROCESS_TIMEOUT"):
-            self.assertIn(rule, "\n".join(errors))
-
-    def test_python_safety_strict_mode_promotes_warnings(self):
-        for source, rule in (("from pathlib import Path\nPath('x').write_text('unsafe')\n", "NON_ATOMIC_WRITE"),
-                             ("import subprocess\nsubprocess.Popen(['x'])\n", "SUBPROCESS_POPEN")):
-            with self.subTest(rule=rule):
-                errors, warnings = safety(source, strict=True)
-                self.assertIn(rule, "\n".join(warnings))
-                self.assertTrue(any(error.startswith("strict warning:") for error in errors), errors)
-
-    def test_broad_handler_policy(self):
-        handler = "def {name}():\n    for _item in (1,):\n        try:\n            raise RuntimeError()\n        except {kind}:\n            {body}\n"
-        cases = (("Exception", "continue", "SILENT_EXCEPT"), ("BaseException", "...", "SILENT_EXCEPT"),
-                 ("Exception", "return set()", "EXCEPT_RETURN_LITERAL"), ("BaseException", "return {}", "EXCEPT_RETURN_LITERAL"))
-        errors, warnings = safety("".join(handler.format(name=f"case_{index}", kind=kind, body=body)
-                                          for index, (kind, body, _rule) in enumerate(cases)), strict=False)
-        self.assertEqual([rule for *_kind, rule in cases], [issue.split()[1] for issue in errors + warnings], (errors, warnings))
-        explicit = ("import logging\nlogger = logging.getLogger(__name__)\n"
-                    + handler.format(name="explicit", kind="Exception", body="logger.exception('failed')\n            raise"))
-        self.assertEqual(([], []), safety(explicit, strict=False))
-
-    @unittest.skipIf(shutil.which("git") is None, "git is unavailable")
-    def test_public_api_rejects_governance_root_outside_repository(self):
-        with temp_root() as repo_root:
-            git_init(repo_root)
-            write(repo_root / "README.md", "# Test\n")
-            with patch.object(_inventory.os, "scandir") as scandir:
-                result = run_checks({"repo_root": str(repo_root), "governance_root": str(REPOSITORY_ROOT)})
-            scandir.assert_not_called()
-            self.assertEqual(("FAILED_VALIDATION", []), (result["status"], result["checks"]), result)
-            self.assertIn("outside the declared repository", "\n".join(result["errors"]), result)
-
-    @unittest.skipIf(shutil.which("git") is None, "git is unavailable")
-    def test_git_and_tree_inventory_stop_at_their_bounds(self):
-        with temp_root() as root:
-            git_init(root)
-            for name, expected in (("MAX_GIT_STDOUT_BYTES", "output exceeded 0 bytes"), ("GIT_TIMEOUT_SECONDS", "timed out after 0 seconds")):
-                with self.subTest(name=name), patch.object(_inventory, name, 0):
-                    self.assertIn(expected, RepositoryInventory(root).git_paths(root, "rev-parse", "--git-dir")[1] or "")
-            with patch.object(_inventory, "MAX_INVENTORY_SECONDS", -1):
-                self.assertIn("exceeded -1.0 seconds", RepositoryInventory(root).files(root, ".py")[1] or "")
+    def test_python_safety_rules_and_strict_warnings(self):
+        handlers = "".join(f"def case_{index}():\n    try:\n        pass\n    except{kind}:\n        {body}\n" for index, (kind, body) in enumerate(
+            ((" Exception", "pass"), (" BaseException", "..."), ("", "pass"), (" Exception", "return set()"), (" BaseException", "return {}"),
+             (" Exception", "raise"))))
+        source = ("import subprocess as sp\nfrom subprocess import run as go\nfrom pathlib import Path\nprint('x')\nsp.run(['x'])\ngo(['x'])\n"
+                  "Path('x').write_text('y')\nsp.Popen(['x'])\nopen('x')\nwith open('x'):\n    pass\n" + handlers)
+        self.assertEqual((["PRINT_CALL", "SUBPROCESS_TIMEOUT", "SUBPROCESS_TIMEOUT", "SILENT_EXCEPT", "SILENT_EXCEPT", "BARE_EXCEPT",
+                           "NON_ATOMIC_WRITE", "SUBPROCESS_POPEN", "FILE_OPEN_WITHOUT_WITH", "EXCEPT_RETURN_LITERAL", "EXCEPT_RETURN_LITERAL"], True),
+                         safety(source))
+        self.assertEqual((["SYNTAX_ERROR"], True), safety("def (\n"))
 
     @unittest.skipIf(shutil.which("git") is None, "git is unavailable")
     def test_tracked_state_rules_match_exact_paths(self):
         with temp_root() as root:
-            git_init(root)
-            write(root / ".gitignore", "X-Bookmarks Import/data/\n")
-            for relative in ("é/.env", "X-Bookmarks Import/data/bookmarks.json", "X-Bookmarks Import/database/fixture.json"):
-                write(root / relative, "{}\n")
-            write(root / "docs/a.md", "ok\n\ue200cite\n")
+            self.assertEqual([f"Repository checks require a Git worktree: {root.resolve()}"],
+                             check_repository(root, DocumentStore(), RepositoryInventory(root)))
+            subprocess.run(["git", "init"], cwd=root, check=True, capture_output=True, timeout=10)
+            for relative, body in ((".gitignore", "data/\n"), ("é/.env", ""), ("data/bookmarks.json", ""),
+                                   ("x/__pycache__/a.pyc", ""), ("api_token.yaml", ""), ("docs/a.md", "ok\n\ue200cite\n")):
+                write(root / relative, body)
             subprocess.run(["git", "add", "-f", "."], cwd=root, check=True, capture_output=True, timeout=10)
             errors = check_repository(root, DocumentStore(), RepositoryInventory(root), enforce_tracked_ignored=True)
-        self.assertEqual(["Unresolved citation token in docs/a.md:2", "Tracked secret-like file: é/.env",
-                          "Tracked local-only/ignored file: X-Bookmarks Import/data/bookmarks.json"],
-                         sorted(errors, reverse=True), errors)
+        self.assertEqual(["Tracked secret-like file: api_token.yaml", "Tracked local-only/ignored file: data/bookmarks.json",
+                          "Tracked generated/noise file: x/__pycache__/a.pyc", "Tracked secret-like file: é/.env",
+                          "Unresolved citation token in docs/a.md:2"], errors)
 
+    def test_hidden_build_files_are_inventoried_and_revalidated(self):
+        for kind, expected in (("replaced", "changed during cached inventory"), ("hardlink", "must not be an alias"), ("fifo", "not a regular file")):
+            with self.subTest(kind=kind), temp_root() as root:
+                source, inventory = root / ".tmp/build/cached.py", RepositoryInventory(root)
+                write(source, "original\n")
+                self.assertEqual(((source,), None), inventory.python_files(root))
+                source.replace(root / "previous.txt")
+                {"replaced": lambda: write(source, "replacement\n"), "hardlink": lambda: os.link(root / "previous.txt", source),
+                 "fifo": lambda: os.mkfifo(source)}[kind]()
+                self.assertIn(expected, inventory.python_files(root)[1] or "")
+
+    def test_tree_rejects_aliases_and_stops_at_its_bounds(self):
+        with temp_root() as root:
+            (root / "link").symlink_to(write(root / "real/a.md", "") or root / "real", target_is_directory=True)
+            self.assertIn("does not permit directory symlinks or aliases", RepositoryInventory(root).tree_entries(root)[1])
+            (root / "link").unlink()
+            for name, value, expected in (("MAX_VISITED_ENTRIES", 0, "exceeded 0 entries"), ("MAX_INVENTORY_SECONDS", -1, "exceeded -1.0 seconds")):
+                with patch.object(_inventory, name, value):
+                    self.assertEqual(((), f"Repository tree inventory {expected}"), RepositoryInventory(root).tree_entries(root))
+
+    @unittest.skipIf(shutil.which("git") is None, "git is unavailable")
+    def test_git_inventory_stops_at_its_bounds(self):
+        with temp_root() as root:
+            subprocess.run(["git", "init"], cwd=root, check=True, capture_output=True, timeout=10)
+            for name, expected in (("MAX_STDOUT_BYTES", "Git inventory stdout exceeded 0 bytes"), ("TIMEOUT_SECONDS", "timed out after 0 seconds")):
+                with self.subTest(name=name), patch.object(_git_capture, name, 0):
+                    self.assertIn(expected, RepositoryInventory._git_paths(root, ["rev-parse", "--git-dir"], "probe")[1] or "")

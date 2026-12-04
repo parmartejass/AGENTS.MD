@@ -11,7 +11,7 @@ Jurisdiction: session-evidenced governance-learning candidates, their promotion 
 ## Applicability
 
 - This owner applies only when explicitly invoked for a session-evidenced reusable governance gap; a missing observation returns `UNVERIFIED` with the missing source, and missing evidence MUST NOT justify inventing a policy.
-- Candidates, including drafts using MUST, stay proposed until adopted through their owner, and candidate wording MUST separate existing obligation, proposal, and illustrative text; priority labels rank proposals and MUST NOT imply authority. Policy from popularity, self-authorized edits, and raw transcripts in the repository are prohibited.
+- Candidates, including drafts using MUST, stay proposed until adopted through their owner, and candidate wording MUST separate existing obligation, proposal, and illustrative text; priority labels rank proposals and MUST NOT imply authority. Policy from popularity and self-authorized edits are prohibited.
 - A learning is an evidenced recurring pitfall, missing invariant, witness, owner, or routing or template defect with a concrete prevention point; it is governance-level when it changes reusable behavior across tasks or repositories.
 
 ## Promotion gate

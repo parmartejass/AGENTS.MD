@@ -18,7 +18,7 @@ baseline:
 
 ## Secrets and redaction
 
-- Secrets MUST be retrieved at runtime from the OS user-scoped credential store (process environment injection is the CI or headless-runner exception only) and MUST NOT appear in code, config, docs, prompts, hooks, fixtures, or repo-owned assets; machine-local secret files stay untracked. Secret scanning MUST cover staged changes and history; a leaked secret MUST be rotated at its issuer, and suppressing or allowlisting the finding as remediation is prohibited.
+- Secrets MUST be retrieved at runtime from the OS user-scoped credential store and MUST NOT appear in code, config, docs, prompts, hooks, fixtures, or repo-owned assets; machine-local secret files stay untracked. Secret scanning MUST cover staged changes and history; a leaked secret MUST be rotated at its issuer, and suppressing or allowlisting the finding as remediation is prohibited.
 - Logs, reports, config-mutation and failure records, evidence, handoffs, and tracked docs MUST redact by default: tokens, passwords, keys, credentials, cookies, auth headers, emails, phone numbers, account IDs, and private absolute roots and user-home paths (use `<governance-root>`, `<project-root>`, `{HOME}`, or relative paths); large payloads are recorded as size, hash, or path.
 
 ## Injection, transport, and permissions

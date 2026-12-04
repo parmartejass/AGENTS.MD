@@ -18,7 +18,7 @@ baseline:
 
 ## Outcomes and reconciliation
 
-- Each item MUST reach exactly one terminal outcome (`EXECUTED`, `SKIPPED`, `FAILED`) with reason and identifier; silent skips are prohibited. Run results are `SUCCESS`, `PARTIAL_SUCCESS`, `FAILURE`, `CANCELLED`, or `TIMEOUT`; reason codes belong to the application's enum owner, and no scaffold here creates one.
+- Each item MUST reach exactly one terminal outcome (`EXECUTED`, `SKIPPED`, `FAILED`) with reason and identifier; silent skips are prohibited. Run results are the log-schema `result` values, user cancellation and an expired declared deadline being `CANCELLED` and `TIMEOUT`, never `FAILURE`; reason codes belong to the application's enum owner, and no scaffold here creates one.
 - Runs MUST reconcile `planned`, `eligible`, `executed`, `skipped`, and `failed` at `run_end`, asserting the identity in code, a mismatch being a recorded `FAILURE`; an unknowable item universe MUST fail validation (`UNKNOWN_ITEM_UNIVERSE`) unless the workflow contract declares the uncertainty. Zero eligible work MUST be `SKIPPED + reason` (`SKIPPED + VALID_NOOP` when declared) or `FAILED`, never `SUCCESS`; best-effort loops MUST surface partial failure at run level.
 
 ## User-facing summary

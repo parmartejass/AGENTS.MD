@@ -1,94 +1,59 @@
-import contextlib
 import importlib.util
 import os
 import subprocess
 import tempfile
 import unittest
+from contextlib import ExitStack, contextmanager
 from pathlib import Path
 from unittest.mock import patch
 
 
 SCRIPT = Path(__file__).resolve().with_name("governance_research.py")
-OWNED = "docs/agents/owned.md"
-
-
-def load_consumer():
-    spec = importlib.util.spec_from_file_location("governance_research_contract_test", SCRIPT)
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
+OWNED, ALIAS = "docs/agents/owned.md", "docs/agents/alias/leaf.md"
 
 
 def write(path, text):
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with path.open("w", encoding="utf-8", newline="") as handle:
+    with path.open("w", encoding="utf-8") as handle:
         handle.write(text)
 
 
 class AutoresearchConsumerTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.consumer = load_consumer()
+        spec = importlib.util.spec_from_file_location("governance_research_contract_test", SCRIPT)
+        cls.consumer = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(cls.consumer)
 
-    def setUp(self):
+    @contextmanager
+    def corpus(self, **patches):
         self.consumer.governance_file_set.cache_clear()
-
-    @contextlib.contextmanager
-    def corpus(self, heading="# Owned Topic\n", **patches):
-        with tempfile.TemporaryDirectory() as temp, contextlib.ExitStack() as stack:
-            root = Path(temp)
-            write(root / OWNED, heading)
-            stack.enter_context(patch.object(self.consumer, "REPO_ROOT", root))
-            corpus = stack.enter_context(patch.object(self.consumer, "governance_files", return_value=(OWNED,)))
-            for name, value in patches.items():
+        with tempfile.TemporaryDirectory() as temp, ExitStack() as stack:
+            root = Path(temp) / "repo"
+            (root / OWNED).parent.mkdir(parents=True)
+            for name, value in {"REPO_ROOT": {"new": root}, "governance_files": {"return_value": (OWNED, ALIAS)}, **patches}.items():
                 stack.enter_context(patch.object(self.consumer, name, **value))
-            yield root, corpus
+            yield root
 
-    def test_single_file_input_must_be_canonical_corpus_member(self):
-        with self.corpus() as (root, _corpus):
-            for value in (str(root.parent / "outside-governance.md"), "../owned.md", "docs/agents/orphan.md"):
+    def test_only_canonical_unaliased_corpus_members_are_researched_once_each(self):
+        resolver = {"wraps": self.consumer.resolve_governance_path}
+        with self.corpus(search_x={"return_value": []}, resolve_governance_path=resolver) as root:
+            write(root / OWNED, "# Owned Governance Topic\n")
+            write(root.parent / "leaf.md", "# Outside Secret Topic\n")
+            if os.name == "nt":
+                subprocess.run(["cmd", "/c", "mklink", "/J", str(root / "docs/agents/alias"), str(root.parent)], check=True, capture_output=True, timeout=10)
+            else:
+                (root / "docs/agents/alias").symlink_to(root.parent, target_is_directory=True)
+            for value in (str(root.parent / "outside.md"), "../owned.md", "docs/agents/orphan.md", ALIAS):
                 with self.subTest(value=value), self.assertRaises(self.consumer.UsageError):
                     self.consumer.extract_topics(value)
-
-    def test_valid_corpus_member_is_read_and_reported_canonically(self):
-        with self.corpus("# Owned Governance Topic\n", search_x={"return_value": []}):
-            result = self.consumer.research_file(OWNED)
-        self.assertEqual(OWNED, result["file"])
-        self.assertEqual(["Owned Governance Topic"], result["topics_searched"])
-
-    def test_membership_index_is_built_once(self):
-        with self.corpus() as (_root, corpus):
-            self.consumer.resolve_governance_path(OWNED)
-            self.consumer.resolve_governance_path(OWNED)
-        self.assertEqual(1, corpus.call_count)
-
-    def test_research_item_is_resolved_once(self):
-        resolver = {"wraps": self.consumer.resolve_governance_path}
-        with self.corpus(search_x={"return_value": []}, resolve_governance_path=resolver):
-            self.consumer.research_file(OWNED)
-            self.assertEqual(1, self.consumer.resolve_governance_path.call_count)
+            results = [self.consumer.research_file(OWNED) for _item in range(2)]
+            self.assertEqual((6, 1), (self.consumer.resolve_governance_path.call_count, self.consumer.governance_files.call_count))
+        self.assertEqual([(OWNED, ["Owned Governance Topic"])] * 2, [(result["file"], result["topics_searched"]) for result in results])
 
     def test_list_reports_full_loop_search_bound_from_corpus_and_topic_owner(self):
-        consumer = self.consumer
-        with (patch.object(consumer, "governance_files", return_value=("AGENTS.md", OWNED)),
-            patch.object(consumer, "extract_topics", return_value=[]),
-            patch.object(consumer.sys, "argv", [str(SCRIPT), "--list"]),
-            patch.object(consumer, "write_stdout_line") as writer):
-            consumer.main()
-        self.assertEqual(f"Summary: documents=2, max_topics_per_file={consumer.MAX_TOPICS_PER_FILE}, "
-            f"maximum_full_loop_searches={2 * consumer.MAX_TOPICS_PER_FILE}", writer.call_args_list[-1].args[0])
-
-    @unittest.skipUnless(os.name == "nt", "Windows junction regression")
-    def test_cached_corpus_member_is_revalidated_before_read(self):
-        with tempfile.TemporaryDirectory() as temp:
-            workspace = Path(temp)
-            root, outside = workspace / "repo", workspace / "outside"
-            branch = root / "docs/agents/branch"
-            branch.parent.mkdir(parents=True)
-            write(outside / "leaf.md", "# Outside Secret Topic\n")
-            subprocess.run(["cmd", "/c", "mklink", "/J", str(branch), str(outside)], check=True, capture_output=True, timeout=10)
-            with (patch.object(self.consumer, "REPO_ROOT", root),
-                patch.object(self.consumer, "governance_files", return_value=("docs/agents/branch/leaf.md",)),
-                self.assertRaises(self.consumer.UsageError)):
-                self.consumer.extract_topics("docs/agents/branch/leaf.md")
-
+        argv = [str(SCRIPT), "--list"]
+        with self.corpus(governance_files={"return_value": ("AGENTS.md", OWNED)}, extract_topics={"return_value": []},
+                         write_stdout_line={}), patch.object(self.consumer.sys, "argv", argv):
+            self.consumer.main()
+            self.assertEqual(f"Summary: documents=2, max_topics_per_file={self.consumer.MAX_TOPICS_PER_FILE}, maximum_full_loop_searches="
+                             f"{2 * self.consumer.MAX_TOPICS_PER_FILE}", self.consumer.write_stdout_line.call_args.args[0])

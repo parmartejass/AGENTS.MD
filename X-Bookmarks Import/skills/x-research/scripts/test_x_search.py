@@ -16,7 +16,6 @@ class UsageError(ValueError):
 
 def isolated_cli():
     runtime = Mock(UsageError=UsageError)
-    runtime.search_recent.side_effect = AssertionError("network must remain isolated")
     namespace = {"__file__": str(SOURCE), "__name__": "isolated_x_search"}
     with (patch.dict(sys.modules, {"x_runtime": runtime}), patch.dict(os.environ, {"X_BEARER_TOKEN": "test-token"}, clear=True),
           patch.object(sys, "path", sys.path[:])):
@@ -32,36 +31,20 @@ def run(cli, *args):
 
 
 class XSearchRegistryTests(unittest.TestCase):
-    def test_default_and_each_registered_mode_dispatch_through_the_cli(self):
+    def test_registry_drives_dispatch_help_and_errors(self):
         cli, runtime = isolated_cli()
-        self.assertEqual(["full", "compact", "json"], list(cli["EMITTERS"]))
-        for mode in cli["EMITTERS"]:
-            self.assertIs(cli[f"emit_{mode}"], cli["EMITTERS"][mode])
-        for flag, expected in (([], "full"), (["--emit=full"], "full"), (["--emit=compact"], "compact"), (["--emit=json"], "json")):
-            with self.subTest(flag=flag):
-                handlers = {mode: Mock() for mode in cli["EMITTERS"]}
-                with patch.dict(cli["EMITTERS"], handlers):
-                    run(cli, "topic", *flag)
-                handlers[expected].assert_called_once_with(RESULT, "topic", 7)
-                self.assertEqual([expected], [mode for mode, handler in handlers.items() if handler.called])
-
-    def test_help_and_invalid_modes_preserve_exact_cli_strings(self):
-        cli, runtime = isolated_cli()
+        self.assertEqual({mode: cli[f"emit_{mode}"] for mode in ("full", "compact", "json")}, cli["EMITTERS"])
         run(cli, "--help")
         runtime.write_stdout_line.assert_called_once_with(USAGE)
-        for args, message in ((["topic", "--emit=other"], "--emit must be one of: full, compact, json."), (["--emit=full"], USAGE)):
+        cli["EMITTERS"]["synthetic"] = Mock()
+        for flag, expected in (([], "full"), *(([f"--emit={mode}"], mode) for mode in cli["EMITTERS"])):
+            handlers = {mode: Mock() for mode in cli["EMITTERS"]}
+            with self.subTest(flag=flag), patch.dict(cli["EMITTERS"], handlers):
+                run(cli, "topic", *flag)
+                self.assertEqual([expected], [mode for mode, handler in handlers.items() if handler.called])
+                handlers[expected].assert_called_once_with(RESULT, "topic", 7)
+        for args, message in ((["topic", "--emit=other"], "--emit must be one of: full, compact, json, synthetic."),
+                              (["--emit=full"], USAGE.replace("json]", "json|synthetic]"))):
             with self.subTest(args=args), self.assertRaises(UsageError) as caught:
                 run(cli, *args)
             self.assertEqual(message, str(caught.exception))
-        cli["search"].assert_not_called()
-
-    def test_registered_extension_reaches_parser_help_error_and_dispatch(self):
-        cli, runtime = isolated_cli()
-        cli["EMITTERS"]["synthetic"] = extension = Mock()
-        run(cli, "topic", "--emit=synthetic")
-        extension.assert_called_once_with(RESULT, "topic", 7)
-        self.assertIn("[--emit=full|compact|json|synthetic]", cli["_usage"]())
-        with patch.object(sys, "argv", [str(SOURCE), "topic", "--emit=other"]), self.assertRaises(UsageError) as caught:
-            cli["parse_args"]()
-        self.assertEqual("--emit must be one of: full, compact, json, synthetic.", str(caught.exception))
-

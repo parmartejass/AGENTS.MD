@@ -192,7 +192,7 @@ Each owner binds its jurisdiction: `docs/agents/governance/` applies to every ta
 | First principles, discovery, proof obligations, baseline and supersession schema | `docs/agents/governance/principles/principles.md` |
 | Evidence: truth layers, witnesses, verification floors, testing, performance, release, change contract | `docs/agents/governance/evidence/evidence.md` |
 | Coding architecture, SSOT mechanics, no duplicates or fallback paths, comments | `docs/agents/governance/coding/coding.md` |
-| Logging and explicit failure | `docs/agents/governance/coding/logging/logging.md`, `docs/agents/playbooks/run-outcomes/run-outcomes.md` |
+| Logging, log schema, and explicit failure | `docs/agents/governance/coding/logging/logging.md`, `docs/agents/playbooks/run-outcomes/run-outcomes.md` |
 | Documentation SSOT Policy | `docs/agents/governance/documentation/documentation.md` |
 | Bias-resistant debugging | `docs/agents/governance/bugfix/bugfix.md` |
 | Security Baseline, dependencies | `docs/agents/governance/security/security.md` |
@@ -218,14 +218,10 @@ Every agent-authored normative statement (instruction, requirement, plan step, s
 ## Governance Changes
 
 - Governance-learning auto-edit requires explicit invocation of `docs/agents/governance/governance-learning/governance-learning.md`; otherwise learnings stay proposals. A directly requested owner update is authorized task work (default scope `docs/agents/**` and `agents-manifest.yaml`) following `Orchestration.md`.
-- New rules, invariants, jurisdictions, or owners not grounded in existing authority go into the plan and satisfy FP-30; AGENTS edits require explicit authorization covering the update, and existing authorization satisfies FP-30 without a repeat request.
+- New rules, invariants, jurisdictions, or owners not grounded in existing authority go into the plan and satisfy FP-30; AGENTS edits require explicit authorization covering the update.
 
 ## Vendored Authority and Submodule Workflow Rules
 
 When vendored, `.governance/AGENTS.md` and `.governance/Orchestration.md` stay the constitutional and lifecycle authorities and root AGENTS/CLAUDE files are loader stubs routing to both. Governance-root paths resolve from the directory holding `AGENTS.md` and `agents-manifest.yaml`, project paths (`docs/project/...`, project README) from the project root, and governance-root path strings are never rewritten.
 
 Hard gate: the governance source repo is `https://github.com/parmartejass/AGENTS.MD.git`. Edits inside `.governance/` belong to that repo and MUST NEVER be committed from the parent; after landing, the parent may update only the submodule SHA pointer.
-
-## Templates
-
-Change contract: the `docs/agents/governance/evidence/evidence.md` scaffold; log schema and reason codes: the `docs/agents/playbooks/run-outcomes/run-outcomes.md` Log schema.

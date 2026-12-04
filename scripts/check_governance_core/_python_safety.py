@@ -1,44 +1,25 @@
 import ast
 import tokenize
-from pathlib import Path
-
-from scripts.check_governance_core import _inventory
+from collections import namedtuple
 
 
-_REVIEWED_POPEN = Path(_inventory.__file__).resolve()
-_TIMED_CALLS = {"run", "call", "check_call", "check_output"}
-
-
-def _literalish(value):
-    return (value is None or isinstance(value, ast.Constant)
-            or isinstance(value, ast.Tuple) and all(_literalish(item) for item in value.elts)
-            or isinstance(value, (ast.List, ast.Set)) and not value.elts
-            or isinstance(value, ast.Dict) and not value.keys
-            or isinstance(value, ast.Call) and isinstance(value.func, ast.Name) and value.func.id == "set"
-            and not value.args and not value.keywords)
-
-
-def _file_open(node):
-    if isinstance(node.func, ast.Name):
-        return node.func.id == "open"
-    return isinstance(node.func, ast.Attribute) and node.func.attr == "open" and (
-        any(keyword.arg in {"encoding", "newline", "errors", "buffering"} for keyword in node.keywords)
-        or bool(node.args and isinstance(node.args[0], ast.Constant) and isinstance(node.args[0].value, str)))
+SafetyIssue = namedtuple("SafetyIssue", "path line column severity rule message")
 
 
 class _Visitor(ast.NodeVisitor):
-    def __init__(self, path, imports):
-        self.path = path
-        self.modules = {"subprocess"} | {alias.asname or alias.name for node in imports if isinstance(node, ast.Import)
-                                         for alias in node.names if alias.name == "subprocess"}
-        self.functions = {alias.asname or alias.name: alias.name for node in imports
-                          if isinstance(node, ast.ImportFrom) and node.module == "subprocess"
-                          for alias in node.names if alias.name in _TIMED_CALLS | {"Popen"}}
-        self.issues, self.context_calls = [], set()
+    def __init__(self, path, imports, reviewed_popen_paths):
+        self.path, self.reviewed_popen_paths, self.issues, self.context_calls = path, reviewed_popen_paths, [], set()
+        self.modules, self.functions = {"subprocess"}, {}
+        for node in imports:
+            if isinstance(node, ast.Import):
+                self.modules.update(alias.asname or alias.name for alias in node.names if alias.name == "subprocess")
+            elif node.module == "subprocess":
+                self.functions.update((alias.asname or alias.name, alias.name) for alias in node.names
+                                      if alias.name in {"run", "call", "check_call", "check_output", "Popen"})
 
     def _add(self, node, severity, rule, message):
-        self.issues.append((self.path, int(getattr(node, "lineno", 1)), int(getattr(node, "col_offset", 0)) + 1,
-                            severity, rule, message))
+        line, column = int(getattr(node, "lineno", 1)), int(getattr(node, "col_offset", 0)) + 1
+        self.issues.append(SafetyIssue(self.path, line, column, severity, rule, message))
 
     def visit_With(self, node):
         for item in node.items:
@@ -51,65 +32,80 @@ class _Visitor(ast.NodeVisitor):
         if node.type is None:
             return self._add(node, "ERROR", "BARE_EXCEPT", "Bare except hides failures.")
         if isinstance(node.type, ast.Name) and node.type.id in {"Exception", "BaseException"}:
-            body = [value for value in node.body if not (isinstance(value, ast.Expr) and isinstance(value.value, ast.Constant)
-                                                         and isinstance(value.value.value, str))]
-            if not body or len(body) == 1 and (isinstance(body[0], (ast.Pass, ast.Continue, ast.Break)) or (
-                    isinstance(body[0], ast.Expr) and isinstance(body[0].value, ast.Constant) and body[0].value.value is Ellipsis)):
+            meaningful = [value for value in node.body if not (
+                isinstance(value, ast.Expr) and isinstance(value.value, ast.Constant) and isinstance(value.value.value, str))]
+            only = meaningful[0] if len(meaningful) == 1 else None
+            if not meaningful or isinstance(only, (ast.Pass, ast.Continue, ast.Break)) or (
+                    isinstance(only, ast.Expr) and isinstance(only.value, ast.Constant) and only.value.value is Ellipsis):
                 return self._add(node, "ERROR", "SILENT_EXCEPT", f"except {node.type.id} must not be silent.")
-            if len(body) == 1 and isinstance(body[0], ast.Return) and _literalish(body[0].value):
+            if isinstance(only, ast.Return) and _literalish(only.value):
                 return self._add(node, "WARN", "EXCEPT_RETURN_LITERAL", "Broad exception returns only a literal sentinel.")
         self.generic_visit(node)
 
     def visit_Call(self, node):
-        if isinstance(node.func, ast.Name) and node.func.id == "print":
+        function = node.func
+        if isinstance(function, ast.Name) and function.id == "print":
             self._add(node, "ERROR", "PRINT_CALL", "Use module-level logging; print() is prohibited.")
-        if isinstance(node.func, ast.Attribute) and isinstance(node.func.value, ast.Name) and node.func.value.id in self.modules:
-            call = node.func.attr
+        if isinstance(function, ast.Attribute) and isinstance(function.value, ast.Name) and function.value.id in self.modules:
+            call = function.attr
         else:
-            call = self.functions.get(node.func.id) if isinstance(node.func, ast.Name) else None
-        if call in _TIMED_CALLS and not any(keyword.arg == "timeout" for keyword in node.keywords):
+            call = self.functions.get(function.id) if isinstance(function, ast.Name) else None
+        if call in {"run", "call", "check_call", "check_output"} and not any(keyword.arg == "timeout" for keyword in node.keywords):
             self._add(node, "ERROR", "SUBPROCESS_TIMEOUT", f"subprocess.{call}() requires timeout=.")
-        elif call == "Popen" and self.path.resolve() != _REVIEWED_POPEN:
+        elif call == "Popen" and self.path.resolve() not in self.reviewed_popen_paths:
             self._add(node, "WARN", "SUBPROCESS_POPEN", "Popen requires direct lifecycle review.")
         if id(node) not in self.context_calls:
-            if _file_open(node):
+            if _file_open(function, node):
                 self._add(node, "WARN", "FILE_OPEN_WITHOUT_WITH", "File open is not managed by a context manager.")
-            if isinstance(node.func, ast.Attribute) and node.func.attr in {"write_text", "write_bytes"}:
+            if isinstance(function, ast.Attribute) and function.attr in {"write_text", "write_bytes"}:
                 self._add(node, "WARN", "NON_ATOMIC_WRITE", "Path write is not atomic.")
         self.generic_visit(node)
 
 
-def _scan(path, store):
+def _literalish(value):
+    return (value is None or isinstance(value, ast.Constant) or isinstance(value, ast.Tuple) and all(map(_literalish, value.elts))
+            or isinstance(value, (ast.List, ast.Set)) and not value.elts or isinstance(value, ast.Dict) and not value.keys
+            or isinstance(value, ast.Call) and isinstance(value.func, ast.Name) and value.func.id == "set"
+            and not value.args and not value.keywords)
+
+
+def _file_open(function, node):
+    if not isinstance(function, ast.Attribute):
+        return isinstance(function, ast.Name) and function.id == "open"
+    return function.attr == "open" and (any(keyword.arg in {"encoding", "newline", "errors", "buffering"} for keyword in node.keywords)
+                                        or bool(node.args and isinstance(node.args[0], ast.Constant) and isinstance(node.args[0].value, str)))
+
+
+def _scan(path, reviewed_popen_paths, store):
     try:
         with tokenize.open(path) as handle:
-            module, syntax_error = store.python_module(path, handle.read())
+            text = handle.read()
+        module, syntax_error = store.python_module(path, text)
     except (OSError, UnicodeDecodeError) as exc:
-        return [(path, 1, 1, "ERROR", "READ_FAILED", str(exc))]
+        return [SafetyIssue(path, 1, 1, "ERROR", "READ_FAILED", str(exc))]
     except SyntaxError as exc:
-        module, syntax_error = None, exc
-    if module is None:
-        error = syntax_error or SyntaxError("unparseable")
-        return [(path, error.lineno or 1, error.offset or 1, "ERROR", "SYNTAX_ERROR", error.msg)]
-    visitor = _Visitor(path, module.imports)
+        syntax_error = exc
+    if syntax_error is not None:
+        return [SafetyIssue(path, syntax_error.lineno or 1, syntax_error.offset or 1, "ERROR", "SYNTAX_ERROR", syntax_error.msg)]
+    visitor = _Visitor(path, module.imports, reviewed_popen_paths)
     visitor.visit(module.tree)
     return visitor.issues
 
 
 def _format(issue, root):
-    path, line, column, _severity, rule, message = issue
     try:
-        shown = path.resolve().relative_to(root.resolve()).as_posix()
+        path = issue.path.resolve().relative_to(root.resolve()).as_posix()
     except ValueError:
-        shown = str(path)
-    return f"{shown}:{line}:{column} {rule} {message}"
+        path = str(issue.path)
+    return f"{path}:{issue.line}:{issue.column} {issue.rule} {issue.message}"
 
 
-def check_python_safety(root, inventory, store, *, fail_on_warnings):
-    files, inventory_error = inventory.files(root, ".py")
+def check_python_safety(root, inventory, store, *, fail_on_warnings, reviewed_popen_paths=frozenset()):
+    files, inventory_error = inventory.python_files(root)
     if inventory_error:
         return [inventory_error], []
-    issues = sorted((issue for path in files for issue in _scan(path, store)),
-                    key=lambda issue: (issue[0].as_posix().casefold(), issue[1], issue[2], issue[4]))
-    errors = [_format(issue, root) for issue in issues if issue[3] == "ERROR"]
-    warnings = [_format(issue, root) for issue in issues if issue[3] == "WARN"]
+    issues = sorted((issue for path in files for issue in _scan(path, reviewed_popen_paths, store)),
+                    key=lambda issue: (issue.path.as_posix().casefold(), issue.line, issue.column, issue.rule))
+    errors = [_format(issue, root) for issue in issues if issue.severity == "ERROR"]
+    warnings = [_format(issue, root) for issue in issues if issue.severity == "WARN"]
     return errors + ([f"strict warning: {warning}" for warning in warnings] if fail_on_warnings else []), warnings

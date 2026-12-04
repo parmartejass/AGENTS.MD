@@ -7,7 +7,7 @@ update_trigger: project objective, accepted intent, or verification requirements
 # Goal
 
 ## Boundary
-- This file owns stable project purpose, accepted scope, non-goals, and verification intent; architecture, data truth, rules, closure records, and learnings keep their project owners, and reusable policy stays outside this branch.
+- This file owns stable project purpose, accepted scope, non-goals, and verification intent; other project facts and reusable policy keep their owners.
 
 ## Objective
 - Maintain a reusable, repo-agnostic governance pack for autonomous coding agents.
@@ -24,27 +24,27 @@ update_trigger: project objective, accepted intent, or verification requirements
 
 ## Durable intent
 Each record is an explicit user decision unless marked `agent`, requested intent rather than a compliance claim (status lives in the changelog); re-evaluate when the user revisits it or its owner changes.
-- 2026-12-04 (halving): delete about half of the instructions and the codebase without breaking anything, using no subagents and asking no questions ("delete half the insutrctions and codebase with breaking anything,use no subagents,ask no questions"; read as "without breaking"). Landed: CH-20261204-001.
-- 2026-10-24 (root launcher): a project may declare a repository-root launcher in its own architecture record as a user-decided packaged-folder exception; the check accepts exactly the declared files and rejects undeclared root Python files ("yes al;"). Landed: CH-20261024-001.
-- 2026-10-05 (stability scope): stability work stays within the packaged-folder, SSOT, SRP, and no-hardcoding intent and its enforcement; agent-found gaps in unrelated owners are not implemented, decided, or raised unless asked ("This is overburden avoid"; "the intent is entirely drifted").
-- 2026-10-04 (root source; supersedes the M5 record in part): the folder check reads the pack's Python roots from the pack's architecture record at the governance root and a host's roots from the host's record, one record when roots coincide; hosts never re-declare pack roots; no root list or limit is hardcoded ("As.governence so direct folder is know"; "Don't hardcode via limit"). Landed: CH-20261004-001.
-- 2026-10-03 (follow-up): fix the agent findings M1-M4 and I1-I6 of the packaged-folder landing in a separate workflow, N-class notes excluded ("Fix M1-M4 + I1-I6"). Landed: CH-20261004-001.
-- 2026-10-03 (M5): enforce the packaged-folder check at the project root from the project's own architecture markers ("Enforce at project root"); a vendored host declares its own roots and exceptions, or none without Python. Landed: CH-20261004-001.
+- 2026-12-04 (halving): "delete half the insutrctions and codebase with breaking anything,use no subagents,ask no questions", read as "without breaking". Landed: CH-20261204-001.
+- 2026-10-24 (root launcher): a project may declare repository-root launchers in its own architecture record as a user-decided packaged-folder exception; the check accepts exactly those and rejects other root Python files ("yes al;"). Landed: CH-20261024-001.
+- 2026-10-05 (stability scope): stability work stays within packaged-folder, SSOT, SRP, and no-hardcoding intent and enforcement; agent-found gaps in unrelated owners are not implemented, decided, or raised unless asked ("This is overburden avoid"; "the intent is entirely drifted").
+- 2026-10-04 (root source; supersedes M5 in part): the folder check reads pack Python roots from the pack's architecture record at the governance root and host roots from the host's record, one record when roots coincide; hosts never re-declare pack roots; no root list or limit is hardcoded ("As.governence so direct folder is know"; "Don't hardcode via limit"). Landed: CH-20261004-001.
+- 2026-10-03 (follow-up): fix agent findings M1-M4 and I1-I6 of the packaged-folder landing in a separate workflow, excluding N-class notes ("Fix M1-M4 + I1-I6"). Landed: CH-20261004-001.
+- 2026-10-03 (M5): enforce the packaged-folder check at the project root from its own architecture markers ("Enforce at project root"); a vendored host declares its own roots and exceptions, or none without Python. Landed: CH-20261004-001.
 - 2026-10-03 (packaged-folder rule): one top-level `AGENTS.md` instruction: every code or doc artifact goes through a stable SSOT/SRP module in a packaged folder with a stable public entrypoint, never hardcoding; the native-language packaged folder is fundamental and the `<feature>_main` convention "may not" be the best default. Landed: CH-20261003-001.
-- 2026-10-03 (migration): governance-core becomes a native Python package (`__init__.py` API, `__main__.py` launcher) with no shim for the removed entry file. Landed: CH-20261003-001.
+- 2026-10-03 (migration): governance-core is a native Python package (`__init__.py` API, `__main__.py` launcher) without a shim for the removed entry file. Landed: CH-20261003-001.
 - 2026-10-03: keep the `<authority>_index.md` router name as a retained custom exception (`SSOT-DEC-003`).
-- 2026-10-03: defer packaging `X-Bookmarks Import/` (`SSOT-DEC-001`), recorded as non-conformant; re-evaluate on its next non-trivial code change, an `SSOT-DEC-001` change, or a user request.
-- 2026-10-03: without nested subagents, the owning task agent performs its explorer jurisdictions itself, not Main ("the owing subagents can handle it as it's responsible"); owner `Orchestration.md`.
-- 2026-09-27: prompt-to-project-doc instructions live in one stable `AGENTS.md` block, capturing admitted durable intent before dependent work.
-- 2026-09-27 (verification): both `claude-fable-5-1` and `claude-opus-5-5` with `--effort xhigh` complete read-only reviews of the same frozen result of the prompt-intake consolidation before full success, with no model substitution; a later change to that result needs both again unless superseded. Status: pending.
+- 2026-10-03: defer packaging `X-Bookmarks Import/` (`SSOT-DEC-001`, non-conformant); re-evaluate on its next non-trivial code change, an `SSOT-DEC-001` change, or a user request.
+- 2026-10-03: without nested subagents, the owning task agent, not Main, performs its explorer jurisdictions ("the owing subagents can handle it as it's responsible"); owner `Orchestration.md`.
+- 2026-09-27: prompt-to-project-doc instructions live in one stable `AGENTS.md` block capturing admitted durable intent before dependent work.
+- 2026-09-27 (verification): `claude-fable-5-1` and `claude-opus-5-5` with `--effort xhigh` each complete read-only reviews of the same frozen prompt-intake consolidation result before full success, with no model substitution; a later change to that result needs both again unless superseded. Status: pending.
 - 2026-09-20: `AGENTS.md` owns "Resolve once before fan-out" as its top SSOT rule; this repository is the baseline every downstream harness imports ("this project is the highest governing repo which i import in all").
 - 2026-09-20: replies use few words per line, one item per line; user questions are jurisdiction-level choices with a named default (owner prompt-authoring); FP-03 speed and the Fundamental Principles lead every baseline decision.
-- 2026-09-20: `docs/agents/` has three layers (governance, interfaces, playbooks), each jurisdiction one packaged folder with owner doc and router; interfaces and playbooks owners carry one `baseline` block; `ssot.md` is the single relation owner; reserved jurisdictions are declared on first use.
+- 2026-09-20: `docs/agents/` has three layers (governance, interfaces, playbooks), each jurisdiction one packaged folder with owner doc and router; interfaces and playbooks owners carry one `baseline` block; `ssot.md` alone owns relations; reserved jurisdictions are declared on first use.
 - 2026-09-20: Jurisdictional Decomposition is the highest operating rule in `AGENTS.md`.
-- 2026-09-19: the stable, universal, direct interface is the baseline in every jurisdiction (Excel: OOXML first, COM only for gaps), owned by `AGENTS.md` Baseline Interface Rule with the schema in `principles.md`; governance instructions live in single-jurisdiction owner docs with terse obligations.
+- 2026-09-19: the stable, universal, direct interface is the baseline in every jurisdiction (Excel: OOXML first, COM only for gaps), owned by the `AGENTS.md` Baseline Interface Rule with the schema in `principles.md`; governance instructions are terse obligations in single-jurisdiction owner docs.
 - 2026-09-15: FP-03 is a universal end-to-end performance goal; lower owners keep mechanics without narrowing it.
-- 2026-09-13: foundation loading is mandatory with the parent accountable; `AGENTS.md` owns membership and `Orchestration.md` loading and evidence.
-- 2026-09-08: concise maintained documentation is the primary durable governing record; every retained word is justified by its jurisdiction; recording never verifies or authorizes.
+- 2026-09-13: foundation loading is mandatory, the parent accountable; `AGENTS.md` owns membership, `Orchestration.md` loading and evidence.
+- 2026-09-08: concise maintained documentation is the primary durable governing record, every retained word justified by its jurisdiction; recording never verifies or authorizes.
 
 ## Non-goals
 - No domain business logic or second governance framework; static validation is not a semantic or platform-performance guarantee.

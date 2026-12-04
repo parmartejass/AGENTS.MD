@@ -2,12 +2,12 @@
 
 ## Authority and precedence
 
-This file is the single source of truth for agent roles, delegation, planning, council separation, execution, review, correction, and terminal decisions under `AGENTS.md`, which owns the Fundamental Principles, hard gates, foundation membership, and precedence: on conflict `AGENTS.md` wins, and a task that cannot satisfy both ends in Main's `STOP`. Other surfaces route here without redefining it. Contract changes apply prospectively; an accepted in-flight plan keeps its originating contract, authorization, and evidence.
+This file is the single source of truth for agent roles, delegation, planning, council separation, execution, review, correction, and terminal decisions under `AGENTS.md`, which owns the Fundamental Principles, hard gates, foundation membership, and precedence: on conflict `AGENTS.md` wins, and a task that cannot satisfy both ends in Main's `STOP`. Contract changes apply prospectively; an accepted in-flight plan keeps its originating contract, authorization, and evidence.
 
 ## Foundation loading and application
 
 - Before role work or dispatch, Main and every task parent fully read the AGENTS-declared foundations in declaration order, retain full-read evidence, and apply them through the authority-application witness owned by `docs/agents/governance/evidence/evidence.md`. A profile match, summary, or acknowledgment never replaces a read; non-applicability needs its scoped basis.
-- Parents MUST give source-isolated leaves the relevant owner-derived obligations without forbidden payloads; foundation application never widens a leaf's read permissions. Same-identity full reads may be reused only while their complete evidence remains available, and summaries never replace missing reads. After context loss or an owner change, Main and affected parents MUST re-establish foundations, controlling messages, verified owner locations, item dispositions, and parent continuation before resuming, accepting, or dispatching.
+- Parents MUST give source-isolated leaves the relevant owner-derived obligations without forbidden payloads; foundation application never widens a leaf's read permissions. Same-identity full reads may be reused only while their complete evidence remains available. After context loss or an owner change, Main and affected parents MUST re-establish foundations, controlling messages, verified owner locations, item dispositions, and parent continuation before resuming, accepting, or dispatching.
 - Missing, invalid, conflicting, or inaccessible foundations block dependent work with the named source and correction (inaccessible text is requested from the user only when repository access cannot supply it): task agents return `HOLD`, Main decides `STOP`.
 
 ## Main boundary
@@ -52,9 +52,9 @@ Main MUST NOT discover, plan, implement, mutate, review, negotiate, loop, broade
 - `DONE`: Main has confirmed the acceptance criteria, authorized mutations, required verification, and final review evidence.
 - `STOP`: terminal without completion; it never triggers retry, repair, replan, or new agents, and a later user request begins a new workflow.
 
-## Durable truth and simplicity
+## Simplicity
 
-Durable capture follows `AGENTS.md` and the documentation jurisdiction. Every assignment uses the simplest complete change at the highest owning authority and prunes duplicate, obsolete, fallback, or wrong-owner surfaces in scope; no role may create a parallel workflow, role taxonomy, review loop, or terminal-state mechanism.
+Every assignment uses the simplest complete change at the highest owning authority and prunes duplicate, obsolete, fallback, or wrong-owner surfaces in scope; no role may create a parallel workflow, role taxonomy, review loop, or terminal-state mechanism.
 
 ## Checker-readable contract
 

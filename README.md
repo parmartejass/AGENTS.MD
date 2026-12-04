@@ -4,10 +4,8 @@ Reusable, repo-agnostic governance pack for autonomous coding agents. Start with
 
 ## Canonical SSOT
 
-- Constitution, Fundamental Principles, and precedence: `AGENTS.md` (a loader stub in consuming repos); lifecycle and foundation loading: `Orchestration.md`; Governance Agent routing: `agents-manifest.yaml`; `CLAUDE.md`: the Claude Code loader stub.
-- Docs: `docs/docs_index.md`; governance, interfaces, and playbooks: `docs/agents/agents_index.md`; cross-project decisions: `docs/agents/governance/ssot/authority-decisions/authority-decisions.md`; project docs: `docs/project/project_index.md` (durable intent in `docs/project/goal/goal.md`).
+- Constitution and precedence: `AGENTS.md` (a loader stub in consuming repos); lifecycle: `Orchestration.md`; project docs: `docs/project/project_index.md`; entrypoints, concept owners, and layout: `docs/project/architecture/architecture.md`.
 - Repo-owned agent assets: skills `docs/agents/governance/skills/`, settings `docs/agents/governance/settings/`, MCP `docs/agents/governance/mcp/`.
-- Checks: the `scripts/check_governance_core/` package in the declared source root `scripts/`; `X-Bookmarks Import/` is the non-owner workspace exception (`SSOT-DEC-001`).
 
 ## Use in other repos (submodule)
 

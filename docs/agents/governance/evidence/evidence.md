@@ -24,7 +24,7 @@ Authority inputs are binding minimum constraints; changing future behavior requi
 | `decision_basis` | The rule that decided the outcome. |
 | `evidence` | Measured witness or command output proving application. |
 
-Each decision-critical move MUST be classified as `authority_required`, `authority_preserving`, `owner_update_required`, `authority_conflict`, or `unsupported`; missing inputs, `unsupported`, `authority_conflict`, or unresolved `owner_update_required` return `hold`. Acknowledgment is never a witness.
+Each decision-critical move MUST be classified as `authority_required`, `authority_preserving`, `owner_update_required`, `authority_conflict`, or `unsupported`; missing inputs, `unsupported`, `authority_conflict`, or unresolved `owner_update_required` return `hold`.
 
 Non-trivial plans, reviews, implementation records, prompt scaffolds, and reports MUST use task-derived scannable structure that makes inputs, owners, decisions, evidence, risks, status, and gaps visually detectable; undifferentiated prose for them is prohibited, while tiny conversational replies with none of those in scope stay prose.
 

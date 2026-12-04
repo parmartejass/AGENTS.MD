@@ -20,7 +20,6 @@ baseline:
 
 - Sheet names, headers, statuses, folder names, prefixes, patterns, and column identifiers MUST live in the constants owner; a literal used twice with one meaning MUST become a named constant, and enum-like values and defaults MUST live in one lightweight owner imported by validation and runtime (duplicated lists are prohibited).
 - Values varying by user, machine, or environment MUST come from the declared config authority, and business or source truth (mappings, workbook and header truth, thresholds, machine paths, external fields) from its declared data authority; runtime MUST consume the validated owner value and keep no private copy.
-- Config and constant owners MUST stay dependency-light, never import runtime or UI modules, and have no circular imports.
 
 ## Config authority package
 

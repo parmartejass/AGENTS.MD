@@ -16,7 +16,7 @@ baseline:
   exception: platform APIs only for a recorded capability gap
 ```
 
-- Paths MUST be validated early; overwrite and move destinations MUST be a regular file or absent (never a directory, symlink, or reparse point).
+- Paths MUST be validated early; overwrite and move destinations MUST be a regular file or absent (never a directory, symlink, or reparse point), checked at the full promotion path length including the temp suffix.
 - Promotion MUST write a temp file and replace atomically; cross-volume promotion is non-atomic and MUST record its own witness. Each item MUST return its own terminal outcome, and production artifacts MUST be updated at their declared authoritative path; a copy is a verification input only.
 - Write state machine: INIT, VALIDATED, COMMIT_READY, COMMITTING, CLEANING, DONE, with failures FAILED_VALIDATION, FAILED_COMMIT, FAILED_CLEANUP. Validation MUST be side-effect free and no write may precede VALIDATED; a failure after writes begin MUST record FAILED_COMMIT and what was written, then clean up boundedly in `finally`.
 - Recovery MUST be kept until the owner-declared commit witness passes; a failed or interrupted commit MUST leave the original recoverable and record the commit failure. Temp artifacts MUST be removed in `finally`, and removal failure is `FAILED_CLEANUP`.

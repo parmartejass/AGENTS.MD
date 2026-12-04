@@ -1,8 +1,6 @@
 import json
 import re
 
-from scripts.check_governance_core._documents import unique_pairs
-
 
 _FENCE = re.compile(r"^[ ]{0,3}(`{3,}|~{3,})([^`]*)$")
 _ID = re.compile(r"^[A-Z][A-Z0-9_]*$").fullmatch
@@ -11,6 +9,13 @@ _FIELDS = set("version roles read_only_roles mutable_roles non_delegating_roles 
 _INTAKE = set("trigger plan_field item_outcomes mutation_outcome no_mutation_outcomes failure_outcome phase_roles "
               "dependent_work_barrier return_after failure_terminal".split())
 C = "Orchestration.md contract "
+
+
+def _unique(pairs):
+    for index, (key, _value) in enumerate(pairs):
+        if key in dict(pairs[:index]):
+            raise KeyError(key)
+    return dict(pairs)
 
 
 def _blocks(text):
@@ -52,7 +57,7 @@ def validate_orchestration_contract(text):
     if len(blocks := _blocks(text)) != 1:
         return ["Orchestration.md must contain exactly one closed orchestration-contract fenced block"]
     try:
-        data = json.loads(blocks[0], object_pairs_hook=unique_pairs)
+        data = json.loads(blocks[0], object_pairs_hook=_unique)
     except KeyError as exc:
         return [f"{C}contains duplicate JSON key: {exc.args[0]}"]
     except json.JSONDecodeError as exc:
@@ -108,9 +113,8 @@ def _contract(data, e):
             if state in state_set and assigned and set(assigned) <= roles:
                 state_roles[state] = set(assigned)
     graph, terminal_set = _graph(data.get("transitions"), state_set, e), set(terminals)
-    for state in terminal_set:
-        if graph.get(state):
-            e(f"terminal state {state} must have no outgoing transitions")
+    for state in filter(graph.get, terminal_set):
+        e(f"terminal state {state} must have no outgoing transitions")
     for state in state_set - terminal_set:
         if state in graph and not graph[state]:
             e(f"non-terminal state {state} must have an outgoing transition")
@@ -188,8 +192,8 @@ def _correction(value, states, terminals, graph, e):
 def _boundaries(state_roles, mutable, correction, states, e):
     if not state_roles:
         return
-    for state in sorted(states):
-        if state in state_roles and "MAIN" not in state_roles[state]:
+    for state in sorted(state_roles):
+        if "MAIN" not in state_roles[state]:
             e(f"state_roles.{state} must include MAIN")
     if not mutable or "EXECUTE" not in states:
         return e("states must include EXECUTE" if mutable else "mutable_roles must declare at least one mutation owner")

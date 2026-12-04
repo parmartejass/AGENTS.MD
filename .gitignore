@@ -1,36 +1,28 @@
-# Python bytecode / caches
 __pycache__/
 *.py[cod]
 
-# Virtualenvs
 .venv/
 venv/
 
-# Test caches
 .pytest_cache/
 .mypy_cache/
 .ruff_cache/
 
-# OS / editor noise
 .DS_Store
 Thumbs.db
 
-# Excel temp/lock files
 ~$*.xlsx
 ~$*.xlsm
 ~$*.xls
 ~$*.xlsb
 
-# Environment files and tokens
 .env
 .x_token.json
 
-# X-Bookmarks data (PII, large JSON, OAuth tokens)
 X-Bookmarks Import/data/
 # Duplicate of docs/agents/governance/skills/x-api-data-access/ - use canonical skill bundle only
 X-Bookmarks Import/skills/x-api-data-access/
 
-# IDE settings
 .vscode/
 .idea/
 # Do not commit a symlink-stub file named `.codex/agents` — on Windows it is a regular file and breaks Codex CLI (os error 267).
@@ -39,11 +31,8 @@ X-Bookmarks Import/skills/x-api-data-access/
 .claude/settings.local.json
 .mcp.json
 
-# Logs
 *.log
 
-# App-specific outputs
 *_DRYRUN_*.xlsb
 
-# Session-analysis scratch context
 .temp*/
