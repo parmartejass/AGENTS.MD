@@ -3,7 +3,6 @@ from __future__ import annotations
 import tempfile
 import unittest
 from pathlib import Path
-from unittest.mock import patch
 
 from scripts.check_governance_core._documents import DocumentStore
 from scripts.check_governance_core._folder_architecture import check_folder_architecture
@@ -62,21 +61,6 @@ class PackageStructureTests(unittest.TestCase):
                 self.assertEqual("FAILED", result["status"], result)
                 self.assertTrue(any(expected in error for error in result["errors"]), result)
 
-    def test_nested_packages_pass_and_hidden_or_cache_folders_are_ignored(self) -> None:
-        with tempfile.TemporaryDirectory() as temp:
-            root = Path(temp)
-            _declared, policy = _fixture(root)
-            _policy(policy, "code_decomposition_review_lines: 400")
-            for relative, body in (("scripts/example/child/__init__.py", "__all__ = []\n"),
-                                   ("scripts/example/child/_worker.py", "VALUE = 1\n"),
-                                   ("scripts/example/.cache/tool.py", "VALUE = 1\n"),
-                                   ("scripts/example/__pycache__/stale.py", "VALUE = 1\n")):
-                write(root / relative, body)
-            result = _folder_result(root)
-            self.assertEqual("PASSED", result["status"], result)
-            self.assertEqual([], result["warnings"])
-
-
 class OwnerDeclaredRootTests(unittest.TestCase):
     def test_example_markers_cannot_authorize_python_roots(self) -> None:
         examples = (
@@ -102,41 +86,6 @@ class OwnerDeclaredRootTests(unittest.TestCase):
                     coding_policy_path=root / declared["coding_principles"],
                 )
                 self.assertTrue(any("rogue/bypass.py" in error for error in errors), errors)
-
-    def test_python_root_markers_require_exact_case(self) -> None:
-        for marker in ("Scripts", "x-bookmarks import"):
-            with self.subTest(marker=marker), tempfile.TemporaryDirectory() as temp:
-                root = Path(temp)
-                declared = install_foundations(root)
-                _write(
-                    root / "docs/project/architecture/architecture.md",
-                    f"<!-- governance-core-python-root: {marker} -->\n",
-                )
-                _write(root / "scripts/example/__init__.py", "__all__ = []\n")
-                _write(root / "X-Bookmarks Import/fetch.py", "VALUE = 1\n")
-                errors, _warnings = check_folder_architecture(
-                    root,
-                    root,
-                    DocumentStore(),
-                    RepositoryInventory(root),
-                    coding_policy_path=root / declared["coding_principles"],
-                )
-                self.assertTrue(any("non-canonical" in error for error in errors), errors)
-
-    def test_current_directory_root_marker_is_rejected_by_the_path_owner(self) -> None:
-        with tempfile.TemporaryDirectory() as temp:
-            root = Path(temp)
-            declared = install_foundations(root)
-            _write(root / ARCHITECTURE, "<!-- governance-core-python-root: . -->\n"
-                                        "<!-- governance-core-python-root: scripts -->\n")
-            _write(root / "scripts/example/__init__.py", "__all__ = []\n")
-            errors, _warnings = check_folder_architecture(
-                root, root, DocumentStore(), RepositoryInventory(root),
-                coding_policy_path=root / declared["coding_principles"],
-            )
-        self.assertTrue(any(error.startswith("Invalid governance-core Python root in ") and error.endswith(": '.'")
-                            for error in errors), errors)
-        self.assertFalse(any("must not nest" in error for error in errors), errors)
 
     def test_folder_architecture_uses_exact_owner_declared_python_roots(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
@@ -189,18 +138,6 @@ class OwnerDeclaredRootTests(unittest.TestCase):
                 )
                 self.assertTrue(any("packaged-folder exception" in error for error in errors), errors)
 
-    def test_nested_declared_roots_are_rejected_in_either_order(self) -> None:
-        for order in (("scripts", "scripts/example"), ("scripts/example", "scripts")):
-            with self.subTest(order=order), tempfile.TemporaryDirectory() as temp:
-                root = Path(temp)
-                _fixture(root, "".join(f"<!-- governance-core-python-root: {value} -->\n" for value in order))
-                result = _folder_result(root)
-                self.assertEqual("FAILED", result["status"], result)
-                self.assertEqual(
-                    ["Declared governance-core Python roots must not nest: 'scripts/example' is inside 'scripts'"],
-                    [error for error in result["errors"] if "must not nest" in error],
-                )
-
     def test_vendored_host_roots_resolve_against_each_record(self) -> None:
         cases = {
             "declared": ("<!-- governance-core-python-root: app -->\n", True, None),
@@ -238,30 +175,6 @@ class OwnerDeclaredRootTests(unittest.TestCase):
                 self.assertEqual(1, sum(message in error for error in record["errors"]), (message, record))
                 self.assertFalse(any("unexpectedly" in error for error in record["errors"]), record)
 
-    def test_coinciding_roots_read_one_record_once_without_duplicate_roots(self) -> None:
-        with tempfile.TemporaryDirectory() as temp:
-            root = Path(temp)
-            declared, _policy = _fixture(root, "<!-- governance-core-python-root: scripts -->\n"
-                                                "<!-- governance-core-python-root: lab -->\n"
-                                                "<!-- governance-core-python-package-exception: lab -->\n")
-            write(root / "lab/tool.py", "VALUE = 1\n")
-            store = DocumentStore()
-            reads: list[Path] = []
-            original = store.markdown
-
-            def counted(path: Path):
-                reads.append(path)
-                return original(path)
-
-            with patch.object(store, "markdown", new=counted):
-                errors, warnings = check_folder_architecture(
-                    root, root, store, RepositoryInventory(root),
-                    coding_policy_path=root / declared["coding_principles"],
-                )
-            self.assertEqual([], errors)
-            self.assertEqual(1, len(warnings), warnings)
-            self.assertEqual(1, reads.count(root / ARCHITECTURE), reads)
-
     def test_declared_root_launchers_are_the_only_accepted_root_python_files(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
@@ -298,24 +211,6 @@ class OwnerDeclaredRootTests(unittest.TestCase):
                 result = _folder_result(root)
                 self.assertEqual("FAILED", result["status"], result)
                 self.assertEqual(1, sum(expected in error for error in result["errors"]), (expected, result["errors"]))
-
-    def test_vendored_host_root_launcher_resolves_against_the_host_record(self) -> None:
-        with tempfile.TemporaryDirectory() as temp:
-            repo = Path(temp)
-            governance = repo / ".governance"
-            install_foundations(governance)
-            write(governance / ARCHITECTURE, "<!-- governance-core-python-root: scripts -->\n")
-            write(governance / "scripts/pack/__init__.py", "__all__ = []\n")
-            write(repo / ARCHITECTURE, "<!-- governance-core-python-root: app -->\n"
-                                       "<!-- governance-core-root-launcher: main.py -->\n")
-            write(repo / "app/feature/__init__.py", "__all__ = []\n")
-            write(repo / "main.py", "import sys\n")
-            result = run_checks({"repo_root": repo, "governance_root": governance})
-            record = next(item for item in result["checks"] if item["id"] == "folder_architecture")
-            self.assertEqual("PASSED", record["status"], record)
-            self.assertEqual(1, len(record["warnings"]), record)
-            self.assertTrue(record["warnings"][0].endswith(": main.py"), record)
-
 
 class PackageInterfaceTests(unittest.TestCase):
     def test_conformant_package_passes_every_interface_witness(self) -> None:

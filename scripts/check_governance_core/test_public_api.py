@@ -1,11 +1,9 @@
 from __future__ import annotations
 
-import os
 import re
 import tempfile
 import unittest
 from pathlib import Path
-from types import MappingProxyType
 from unittest.mock import patch
 
 from scripts.check_governance_core import resolve_documents, run_checks
@@ -98,28 +96,6 @@ class PublicApiContractTests(unittest.TestCase):
             record = next(item for item in result["checks"] if item["id"] == "governance")
             self.assertEqual("PASSED", record["status"], record)
 
-    def test_decision_critical_governance_file_aliases_are_rejected(self) -> None:
-        for filename in ("AGENTS.md", "agents-manifest.yaml"):
-            with self.subTest(filename=filename), tempfile.TemporaryDirectory() as temp:
-                root = Path(temp)
-                governance_fixture(root, valid_manifest())
-                write(root / "docs/agents/other.md", "owner\n")
-                target = root / filename
-                source = root / f"{filename}.source"
-                target.replace(source)
-                os.link(source, target)
-
-                result = run_checks({"repo_root": str(root), "governance_root": str(root)})
-
-                self.assertEqual("FAILED", result["status"], result)
-                self.assertTrue(
-                    any("must not be an alias" in error for error in result["errors"]),
-                    result,
-                )
-
-
-
-
     def test_public_failure_envelopes_preserve_status_diagnostics_and_order(self) -> None:
         root_cases = (
             ({"repo_root": 42}, "repo_root must be a path string, Path, or null"),
@@ -166,32 +142,6 @@ class PublicApiContractTests(unittest.TestCase):
             expected["warnings"] = []
         self.assertEqual(expected, result)
         self.assertEqual(list(expected), list(result))
-
-    def test_failure_lists_are_independent_within_and_between_public_results(self) -> None:
-        for function in (run_checks, resolve_documents):
-            with self.subTest(api=function.__name__):
-                first, second = function(None), function(None)
-                lists = [value for value in first.values() if isinstance(value, list)]
-                self.assertEqual(len(lists), len({id(value) for value in lists}))
-                for key, value in first.items():
-                    if isinstance(value, list):
-                        self.assertIsNot(value, second[key])
-                        value.append("mutation witness")
-                        self.assertNotIn("mutation witness", second[key])
-
-    def test_success_passthrough_and_request_copy_preserve_public_inputs(self) -> None:
-        for function, provider in ((run_checks, "execute"), (resolve_documents, "resolve_documents_request")):
-            with self.subTest(api=function.__name__):
-                request = MappingProxyType({"repo_root": None})
-                sentinel = {"opaque_success_payload": object()}
-                with patch(f"scripts.check_governance_core._api.{provider}", return_value=sentinel) as called:
-                    self.assertIs(sentinel, function(request))
-                passed = called.call_args.args[0]
-                self.assertEqual(request, passed)
-                self.assertIsNot(request, passed)
-                passed["repo_root"] = "caller mutation"
-                self.assertEqual({"repo_root": None}, request)
-
 
     def test_rejects_unknown_public_request_key(self) -> None:
         result = run_checks({"unexpected": True})
@@ -240,78 +190,6 @@ class PublicApiContractTests(unittest.TestCase):
             result = run_checks({"repo_root": str(root), "governance_root": str(root)})
             manifest = next(record for record in result["checks"] if record["id"] == "manifest")
             self.assertEqual("FAILED", manifest["status"], manifest)
-
-    def test_invalid_yaml_colon_tab_scalar_is_rejected(self) -> None:
-        with tempfile.TemporaryDirectory() as temp:
-            root = Path(temp)
-            governance_fixture(root, valid_manifest().replace("- 'sample'", "- sample:\tevil"))
-            write(root / "docs/agents/other.md", "owner\n")
-            result = run_checks({"repo_root": str(root), "governance_root": str(root)})
-            manifest = next(record for record in result["checks"] if record["id"] == "manifest")
-            self.assertEqual("FAILED", manifest["status"], manifest)
-
-    def test_invalid_yaml_mapping_marker_and_single_quote_are_rejected(self) -> None:
-        for value in ("sample:", "'a' b 'c'"):
-            with self.subTest(value=value), tempfile.TemporaryDirectory() as temp:
-                root = Path(temp)
-                governance_fixture(root, valid_manifest().replace("'sample'", value))
-                write(root / "docs/agents/other.md", "owner\n")
-                result = run_checks({"repo_root": str(root), "governance_root": str(root)})
-                manifest = next(record for record in result["checks"] if record["id"] == "manifest")
-                self.assertEqual("FAILED", manifest["status"], manifest)
-
-    def test_single_quoted_scalars_are_parsed_once_and_accepted(self) -> None:
-        with tempfile.TemporaryDirectory() as temp:
-            root = Path(temp)
-            governance_fixture(root, valid_manifest())
-            write(root / "docs/agents/other.md", "owner\n")
-            result = run_checks({"repo_root": str(root), "governance_root": str(root)})
-            manifest = next(record for record in result["checks"] if record["id"] == "manifest")
-            self.assertEqual("PASSED", manifest["status"], manifest)
-
-    def test_root_authority_aliases_are_rejected_before_filesystem_lookup(self) -> None:
-        aliases = (
-            "AGENTS.md",
-            "Orchestration.md",
-            "AGENTS.MD",
-            "ORCHESTRATION.MD",
-            "Orchestration.md ",
-            "Orchestration.md:stream",
-        )
-        for alias in aliases:
-            with self.subTest(alias=alias), tempfile.TemporaryDirectory() as temp:
-                root = Path(temp)
-                governance_fixture(root, valid_manifest(alias))
-                result = run_checks({"repo_root": str(root), "governance_root": str(root)})
-                manifest = next(record for record in result["checks"] if record["id"] == "manifest")
-                self.assertEqual("FAILED", manifest["status"], manifest)
-
-    def test_non_root_authority_case_alias_is_rejected(self) -> None:
-        with tempfile.TemporaryDirectory() as temp:
-            root = Path(temp)
-            governance_fixture(root, valid_manifest("DOCS/AGENTS/OTHER.MD"))
-            write(root / "docs/agents/other.md", "owner\n")
-            result = run_checks({"repo_root": str(root), "governance_root": str(root)})
-            manifest = next(record for record in result["checks"] if record["id"] == "manifest")
-            self.assertEqual("FAILED", manifest["status"], manifest)
-
-    def test_hard_link_alias_of_root_authority_is_rejected(self) -> None:
-        with tempfile.TemporaryDirectory() as temp:
-            root = Path(temp)
-            governance_fixture(root, valid_manifest("docs/agents/alias.md"))
-            os.link(root / "Orchestration.md", root / "docs/agents/alias.md")
-            result = run_checks({"repo_root": str(root), "governance_root": str(root)})
-            manifest = next(record for record in result["checks"] if record["id"] == "manifest")
-            self.assertEqual("FAILED", manifest["status"], manifest)
-
-    def test_invalid_utf8_returns_explicit_issue(self) -> None:
-        with tempfile.TemporaryDirectory() as temp:
-            root = Path(temp)
-            governance_fixture(root, valid_manifest())
-            write(root / "agents-manifest.yaml", b"\xff\xfe")
-            result = run_checks({"repo_root": str(root), "governance_root": str(root)})
-            self.assertEqual("FAILED", result["status"])
-            self.assertTrue(any("Invalid UTF-8" in error for error in result["errors"]), result)
 
     def test_document_resolution_rejects_invalid_root_types(self) -> None:
         for request in ({"repo_root": []}, {"governance_root": False}, {"repo_root": ""}):

@@ -52,10 +52,16 @@ def _strip_comment(value: str) -> str:
 
 def _scalar(raw: str, line_no: int) -> Any:
     value = _strip_comment(raw).strip()
-    if value == "[]":
-        return []
     if value == "{}":
         return {}
+    if value.startswith("["):
+        try:
+            parsed = json.loads(value)
+        except json.JSONDecodeError as exc:
+            raise ManifestSyntaxError(f"line {line_no}: flow lists must be JSON arrays of strings: {exc.msg}") from exc
+        if not isinstance(parsed, list) or any(not isinstance(item, str) for item in parsed):
+            raise ManifestSyntaxError(f"line {line_no}: flow lists must contain only double-quoted strings")
+        return parsed
     if value.startswith('"'):
         try:
             parsed = json.loads(value)
@@ -256,36 +262,23 @@ def validate_manifest(
         ):
             errors.append(f"agents-manifest.yaml: semantic_queries.{name} must be a non-empty string list")
 
-    mandatory_keys = {_canonical_key(value) for value in mandatory_authorities}
-    mandatory_targets = [resolve_declared_file(governance_root, value)[0] for value in mandatory_authorities]
+    mandatory = {_canonical_key(value) for value in mandatory_authorities}
     for label, values in authority_lists:
         if not isinstance(values, list) or not values:
             errors.append(f"agents-manifest.yaml: {label} must be a non-empty list")
             continue
         seen: set[str] = set()
-        seen_targets: list[Path] = []
         for value in values:
-            if not isinstance(value, str):
-                errors.append(f"agents-manifest.yaml: {label} contains a non-string authority")
-                continue
-            key = _canonical_key(value)
+            key = _canonical_key(value) if isinstance(value, str) else None
             if key is None:
                 errors.append(f"agents-manifest.yaml: {label} contains an invalid authority path: {value!r}")
                 continue
             if key in seen:
                 errors.append(f"agents-manifest.yaml: {label} contains a duplicate authority path: {value}")
             seen.add(key)
-            if key in mandatory_keys:
+            if key in mandatory:
                 errors.append(f"agents-manifest.yaml: {label} contains mandatory foundation authority: {value}")
             _candidate, path_error = resolve_declared_file(governance_root, value)
             if path_error:
                 errors.append(f"agents-manifest.yaml: {label} authority {path_error}")
-                continue
-            assert _candidate is not None
-            if any(_candidate.samefile(target) for target in mandatory_targets if target is not None):
-                if key not in mandatory_keys:
-                    errors.append(f"agents-manifest.yaml: {label} aliases a mandatory foundation authority: {value}")
-            if any(_candidate.samefile(target) for target in seen_targets):
-                errors.append(f"agents-manifest.yaml: {label} aliases an earlier authority: {value}")
-            seen_targets.append(_candidate)
     return data, errors

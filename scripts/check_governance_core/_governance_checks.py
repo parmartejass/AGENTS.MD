@@ -10,64 +10,21 @@ from scripts.check_governance_core._documents import (
 )
 from scripts.check_governance_core._inventory import RepositoryInventory
 from scripts.check_governance_core._manifest import MANIFEST_PATH
-from scripts.check_governance_core._orchestration import validate_orchestration_contract
 
 
 ROOT_AUTHORITIES = (CONSTITUTION_PATH, ORCHESTRATION_PATH)
-_AUTHORITY_TOKEN = "orchestration-authority:"
+_PRINCIPLES_TITLE = "Fundamental Principles (Highest Repository Authority)"
 _PRINCIPLES_START = "<!-- fundamental-principles:start -->"
 _PRINCIPLES_END = "<!-- fundamental-principles:end -->"
 _PRINCIPLES_RANGE = re.compile(r"`### FP-([0-9]{2})` through `### FP-([0-9]{2})`")
-_PRINCIPLE_HEADING = re.compile(r"### FP-([0-9]{2})")
+_FOUNDATION_ROLES = frozenset({"constitution", "orchestration", "coding_principles", "docs_policy"})
+_FOUNDATION_DECLARATION = re.compile(r"([a-z_]+)=([^<>]+)")
 
 
 @dataclass(frozen=True)
 class GovernanceContract:
     root_authorities: tuple[str, ...]
     errors: tuple[str, ...]
-
-
-def resolve_governance_contract(
-    governance_root: Path,
-    store: DocumentStore,
-    inventory: RepositoryInventory,
-) -> GovernanceContract:
-    agents_path, validation_error = inventory.validate_file(governance_root / CONSTITUTION_PATH)
-    if validation_error:
-        return GovernanceContract(ROOT_AUTHORITIES, (validation_error,))
-    assert agents_path is not None
-    document, read_error = store.markdown(agents_path)
-    if read_error:
-        return GovernanceContract(ROOT_AUTHORITIES, (read_error,))
-    assert document is not None
-
-    declared_values, marker_errors = document.markers(_AUTHORITY_TOKEN)
-    if marker_errors or len(declared_values) != 1:
-        return GovernanceContract(
-            ROOT_AUTHORITIES,
-            ("AGENTS.md must contain exactly one operative orchestration-authority marker",),
-        )
-    declared = declared_values[0]
-    if declared != ORCHESTRATION_PATH:
-        return GovernanceContract(
-            ROOT_AUTHORITIES,
-            (f"AGENTS.md orchestration authority must be exactly {ORCHESTRATION_PATH}",),
-        )
-
-    orchestration_path, validation_error = inventory.validate_file(
-        governance_root / ORCHESTRATION_PATH
-    )
-    if validation_error:
-        return GovernanceContract(ROOT_AUTHORITIES, (validation_error,))
-    assert orchestration_path is not None
-    orchestration_text, read_error = store.read_text(orchestration_path)
-    if read_error:
-        return GovernanceContract(ROOT_AUTHORITIES, (read_error,))
-    assert orchestration_text is not None
-    return GovernanceContract(
-        ROOT_AUTHORITIES, tuple(validate_orchestration_contract(orchestration_text))
-    )
-
 
 
 @dataclass(frozen=True)
@@ -83,30 +40,53 @@ class FoundationContract:
         return dict(self.role_paths)[role]
 
 
-_FOUNDATION_SECTION = "Mandatory Foundations"
-_FOUNDATION_ROLES = frozenset({"constitution", "orchestration", "coding_principles", "docs_policy"})
-_FOUNDATION_TOKEN = "foundation-authority:"
-_FOUNDATION_DECLARATION = re.compile(r"([a-z_]+)=([^<>]+)")
+def _constitution(
+    governance_root: Path, store: DocumentStore, inventory: RepositoryInventory
+) -> tuple[MarkdownDocument | None, str | None]:
+    path, error = inventory.validate_file(governance_root / CONSTITUTION_PATH)
+    if error:
+        return None, error
+    assert path is not None
+    return store.markdown(path)
 
 
-def _foundation_lines(document: MarkdownDocument) -> tuple[list[str], tuple[tuple[str, ...], tuple[str, ...]]]:
-    lines = [line for _number, line in document.operative_lines if not line.lstrip().startswith(">")]
-    return (
-        [line for line in lines if line.lstrip().startswith("foundation_contract_version")],
-        document.markers(_FOUNDATION_TOKEN),
-    )
+def resolve_governance_contract(
+    governance_root: Path, store: DocumentStore, inventory: RepositoryInventory,
+) -> GovernanceContract:
+    """AGENTS.md routes the lifecycle to exactly one readable Orchestration.md."""
+
+    document, error = _constitution(governance_root, store, inventory)
+    if error:
+        return GovernanceContract(ROOT_AUTHORITIES, (error,))
+    assert document is not None
+    declared, marker_errors = document.markers("orchestration-authority:")
+    if marker_errors or len(declared) != 1:
+        return GovernanceContract(ROOT_AUTHORITIES, ("AGENTS.md must contain exactly one operative orchestration-authority marker",))
+    if declared[0] != ORCHESTRATION_PATH:
+        return GovernanceContract(ROOT_AUTHORITIES, (f"AGENTS.md orchestration authority must be exactly {ORCHESTRATION_PATH}",))
+    path, error = inventory.validate_file(governance_root / ORCHESTRATION_PATH)
+    if error is None:
+        assert path is not None
+        _text, error = store.read_text(path)
+    return GovernanceContract(ROOT_AUTHORITIES, (error,) if error else ())
 
 
 def _foundation_declarations(document: MarkdownDocument) -> tuple[dict[str, str], list[str]]:
     """Parse only the AGENTS-owned membership schema; paths have no defaults."""
 
     prefix = "AGENTS.md Mandatory Foundations: "
-    section = document.section(_FOUNDATION_SECTION, level=2)
+    section = document.section("Mandatory Foundations", level=2)
     if section is None:
         return {}, [prefix + "restore exactly one canonical owner section"]
-    versions, (values, marker_errors) = _foundation_lines(document)
+
+    def declarations(source: MarkdownDocument) -> tuple[list[str], tuple[tuple[str, ...], tuple[str, ...]]]:
+        lines = [line for _number, line in source.operative_lines if not line.lstrip().startswith(">")]
+        versions = [line for line in lines if line.lstrip().startswith("foundation_contract_version")]
+        return versions, source.markers("foundation-authority:")
+
+    versions, (values, marker_errors) = declarations(document)
     errors: list[str] = []
-    if (versions, (values, marker_errors)) != _foundation_lines(section):
+    if (versions, (values, marker_errors)) != declarations(section):
         errors.append(prefix + "place all operative declarations inside the owner section")
     if versions != ["foundation_contract_version: 1"]:
         errors.append(prefix + "declare exactly one supported foundation_contract_version: 1")
@@ -135,20 +115,13 @@ def _foundation_declarations(document: MarkdownDocument) -> tuple[dict[str, str]
 
 
 def resolve_foundations(
-    governance_root: Path,
-    store: DocumentStore,
-    inventory: RepositoryInventory,
-    contract: GovernanceContract,
+    governance_root: Path, store: DocumentStore, inventory: RepositoryInventory, contract: GovernanceContract,
 ) -> FoundationContract:
     """Resolve unconditional startup owners separately from the research corpus."""
 
     if contract.errors:
         return FoundationContract((), contract.errors)
-    agents_path, error = inventory.validate_file(governance_root / CONSTITUTION_PATH)
-    if error:
-        return FoundationContract((), (error,))
-    assert agents_path is not None
-    document, error = store.markdown(agents_path)
+    document, error = _constitution(governance_root, store, inventory)
     if error:
         return FoundationContract((), (error,))
     assert document is not None
@@ -162,9 +135,8 @@ def resolve_foundations(
         if Path(value).suffix.lower() != ".md":
             errors.append(f"AGENTS.md foundation {role} must identify a Markdown file: {value}")
             continue
-        path, error = resolve_declared_file(governance_root, value)
+        _path, error = resolve_declared_file(governance_root, value)
         if error is None:
-            assert path is not None
             path, error = inventory.validate_file(governance_root / value)
         if error is None:
             assert path is not None
@@ -178,42 +150,38 @@ def _validate_principles(document: MarkdownDocument) -> list[str]:
     """Check the AGENTS-owned shape, without asserting exact text or compliance."""
 
     prefix = "AGENTS.md Fundamental Principles: "
-    section = document.section("Fundamental Principles (Highest Repository Authority)", level=2)
+    section = document.section(_PRINCIPLES_TITLE, level=2)
     if section is None:
         return [prefix + "restore exactly one canonical owner section"]
-    markers = {
-        marker: [number for number, line in document.operative_lines if line == marker]
-        for marker in (_PRINCIPLES_START, _PRINCIPLES_END)
-    }
-    if any(len(numbers) != 1 for numbers in markers.values()):
+    starts = [number for number, line in document.operative_lines if line == _PRINCIPLES_START]
+    ends = [number for number, line in document.operative_lines if line == _PRINCIPLES_END]
+    if len(starts) != 1 or len(ends) != 1:
         return [prefix + "restore exactly one standalone operative start/end block"]
-    start = markers[_PRINCIPLES_START][0]
-    end = markers[_PRINCIPLES_END][0]
+    start, end = starts[0], ends[0]
     section_lines = section.text.splitlines()
     if start >= end or _PRINCIPLES_START not in section_lines or _PRINCIPLES_END not in section_lines:
         return [prefix + "place the start/end block in order inside its owner section"]
-    declarations = _PRINCIPLES_RANGE.findall("\n".join(section_lines[:section_lines.index(_PRINCIPLES_START)]))
-    if len(declarations) != 1:
+    ranges = _PRINCIPLES_RANGE.findall("\n".join(section_lines[:section_lines.index(_PRINCIPLES_START)]))
+    if len(ranges) != 1:
         return [prefix + "restore one owner-declared `### FP-NN` through `### FP-NN` range"]
-    first, last = map(int, declarations[0])
+    first, last = map(int, ranges[0])
     if first > last:
         return [prefix + "restore an ascending owner-declared identifier range"]
     lines = document.text.splitlines()
     operative = {number for number, _line in document.operative_lines}
     if any(number not in operative and lines[number - 1].strip() for number in range(start + 1, end)):
         return [prefix + "restore operative headings and paragraphs; code examples cannot define principles"]
-    body_start, body_end = start, end - 1
-    while body_start < body_end and not lines[body_start].strip():
-        body_start += 1
-    while body_end > body_start and not lines[body_end - 1].strip():
-        body_end -= 1
-    parts = re.split(r"\n(?:[ \t]*\n)+", "\n".join(lines[body_start:body_end]))
+    body = lines[start:end - 1]
+    while body and not body[0].strip():
+        body.pop(0)
+    while body and not body[-1].strip():
+        body.pop()
+    parts = re.split(r"\n(?:[ \t]*\n)+", "\n".join(body))
     expected = list(range(first, last + 1))
     if len(parts) != len(expected) * 2:
         return [prefix + "restore every declared identifier with exactly one blank-line-delimited MUST paragraph"]
     for identifier, heading, paragraph in zip(expected, parts[::2], parts[1::2]):
-        match = _PRINCIPLE_HEADING.fullmatch(heading)
-        if match is None or int(match.group(1)) != identifier:
+        if heading != f"### FP-{identifier:02d}":
             return [prefix + f"restore consecutive unique headings; expected ### FP-{identifier:02d}"]
         if not paragraph.startswith("MUST ") or not paragraph[5:].strip():
             return [prefix + f"restore one paragraph beginning MUST for FP-{identifier:02d}"]
@@ -221,25 +189,13 @@ def _validate_principles(document: MarkdownDocument) -> list[str]:
 
 
 def check_governance(
-    governance_root: Path,
-    contract: GovernanceContract,
-    store: DocumentStore,
-    inventory: RepositoryInventory,
-    foundations: FoundationContract,
+    governance_root: Path, contract: GovernanceContract, store: DocumentStore,
+    inventory: RepositoryInventory, foundations: FoundationContract,
 ) -> list[str]:
     errors = list(contract.errors)
     if not errors:
-        agents_path, validation_error = inventory.validate_file(governance_root / CONSTITUTION_PATH)
-        if validation_error:
-            errors.append(validation_error)
-        else:
-            assert agents_path is not None
-            document, read_error = store.markdown(agents_path)
-            if read_error:
-                errors.append(read_error)
-            else:
-                assert document is not None
-                errors.extend(_validate_principles(document))
+        document, error = _constitution(governance_root, store, inventory)
+        errors.extend([error] if error else _validate_principles(document))  # type: ignore[arg-type]
     agents_router = (AGENTS_DOCS_ROOT / router_filename(AGENTS_DOCS_ROOT.name)).as_posix()
     for required in (MANIFEST_PATH, agents_router):
         if not (governance_root / required).is_file():

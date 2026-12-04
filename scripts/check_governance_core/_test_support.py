@@ -1,18 +1,14 @@
 from __future__ import annotations
 
-import json
-import re
 from pathlib import Path
 
 from scripts.check_governance_core._docs_checks import (
     DOCS_POLICY_PATH, _documentation_line_limit, _required_project_paths,
 )
 from scripts.check_governance_core._documents import (
-    AGENTS_DOCS_ROOT, CONSTITUTION_PATH, ORCHESTRATION_PATH, DocumentStore, parse_markdown, router_filename,
+    CONSTITUTION_PATH, ORCHESTRATION_PATH, parse_markdown, router_filename,
 )
 from scripts.check_governance_core._engine import DEFAULT_GOVERNANCE_ROOT
-from scripts.check_governance_core._governance_checks import resolve_governance_contract
-from scripts.check_governance_core._inventory import RepositoryInventory
 from scripts.check_governance_core import run_checks
 
 
@@ -20,7 +16,6 @@ REPOSITORY_ROOT = DEFAULT_GOVERNANCE_ROOT
 # Per-process memo of validated live foundations per root; reused only while every declared foundation file
 # keeps the file state it had when validated.
 _LIVE_FOUNDATIONS: dict[Path, tuple[tuple[tuple[int, ...], ...], str, dict[str, str]]] = {}
-_CONTRACT_BLOCK = re.compile(r"(?ms)^```orchestration-contract\s*$\n(?P<body>.*?)^```\s*$")
 
 
 def write(path: Path, value: str | bytes) -> None:
@@ -137,30 +132,3 @@ def install_foundations(root: Path) -> dict[str, str]:
         if role != "constitution":
             write(root / relative, (REPOSITORY_ROOT / relative).read_bytes())
     return declared
-
-
-def orchestration_fixture(root: Path) -> None:
-    install_root_authorities(root)
-    write(root / AGENTS_DOCS_ROOT / router_filename(AGENTS_DOCS_ROOT.name), "# Agents\n")
-
-
-def orchestration_contract_block(root: Path) -> re.Match[str]:
-    match = _CONTRACT_BLOCK.search((root / ORCHESTRATION_PATH).read_text(encoding="utf-8"))
-    assert match is not None
-    return match
-
-
-def orchestration_payload(root: Path) -> dict[str, object]:
-    value = json.loads(orchestration_contract_block(root).group("body"))
-    assert isinstance(value, dict)
-    return value
-
-
-def write_orchestration_payload(root: Path, value: dict[str, object]) -> None:
-    path = root / ORCHESTRATION_PATH
-    rendered = "```orchestration-contract\n" + json.dumps(value, indent=2) + "\n```"
-    write(path, _CONTRACT_BLOCK.sub(lambda _match: rendered, path.read_text(encoding="utf-8"), count=1))
-
-
-def orchestration_contract_errors(root: Path) -> tuple[str, ...]:
-    return resolve_governance_contract(root, DocumentStore(), RepositoryInventory(root)).errors

@@ -47,12 +47,10 @@ class _Visitor(ast.NodeVisitor):
         path: Path,
         modules: set[str],
         functions: dict[str, str],
-        reviewed_popen_paths: frozenset[Path],
     ) -> None:
         self.path = path
         self.modules = modules
         self.functions = functions
-        self.reviewed_popen_paths = reviewed_popen_paths
         self.issues: list[SafetyIssue] = []
         self.context_calls: set[int] = set()
 
@@ -119,7 +117,7 @@ class _Visitor(ast.NodeVisitor):
             keyword.arg == "timeout" for keyword in node.keywords
         ):
             self._add(node, "ERROR", "SUBPROCESS_TIMEOUT", f"subprocess.{subprocess_call}() requires timeout=.")
-        elif subprocess_call == "Popen" and self.path.resolve() not in self.reviewed_popen_paths:
+        elif subprocess_call == "Popen":
             self._add(node, "WARN", "SUBPROCESS_POPEN", "Popen requires direct lifecycle review.")
         if id(node) not in self.context_calls:
             if _file_open(node):
@@ -169,7 +167,7 @@ def _file_open(node: ast.Call) -> bool:
     )
 
 
-def _scan(path: Path, reviewed_popen_paths: frozenset[Path], store: DocumentStore) -> list[SafetyIssue]:
+def _scan(path: Path, store: DocumentStore) -> list[SafetyIssue]:
     # tokenize.open keeps the source-encoding contract (PEP 263 cookie, BOM); the run store
     # shares the parsed tree with the folder-architecture witnesses when the decoded text matches.
     try:
@@ -184,7 +182,7 @@ def _scan(path: Path, reviewed_popen_paths: frozenset[Path], store: DocumentStor
         return [SafetyIssue(path, syntax_error.lineno or 1, syntax_error.offset or 1, "ERROR", "SYNTAX_ERROR", syntax_error.msg)]
     assert module is not None
     modules, functions = _subprocess_aliases(module.imports)
-    visitor = _Visitor(path, modules, functions, reviewed_popen_paths)
+    visitor = _Visitor(path, modules, functions)
     visitor.visit(module.tree)
     return visitor.issues
 
@@ -195,12 +193,11 @@ def check_python_safety(
     store: DocumentStore,
     *,
     fail_on_warnings: bool,
-    reviewed_popen_paths: frozenset[Path] = frozenset(),
 ) -> tuple[list[str], list[str]]:
     files, inventory_error = inventory.python_files(root)
     if inventory_error:
         return [inventory_error], []
-    issues = [issue for path in files for issue in _scan(path, reviewed_popen_paths, store)]
+    issues = [issue for path in files for issue in _scan(path, store)]
     issues.sort(key=lambda issue: (issue.path.as_posix().casefold(), issue.line, issue.column, issue.rule))
     errors = [issue.format(root) for issue in issues if issue.severity == "ERROR"]
     warnings = [issue.format(root) for issue in issues if issue.severity == "WARN"]
