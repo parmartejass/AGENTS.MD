@@ -1,3 +1,3 @@
 # Claude Settings Payload Index
 
-- [`settings.json`](settings.json) - Canonical shared Claude project settings source. Required when: Claude shared settings payload content changes.
+- [`settings.json`](settings.json) - Required when: Claude shared settings payload content changes.
