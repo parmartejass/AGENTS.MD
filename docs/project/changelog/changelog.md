@@ -17,7 +17,7 @@ update_trigger: non-trivial work closes OR closure-record field contract changes
 
 ## Entries
 - Change ID/date/status: CH-20261204-001 / 2026-12-04 / closed.
-- Closure statement: instructions and code halved against `99c1de4` with no subagents or questions (lines/words/bytes: all 42.1/49.4/47.9%; Python 39.4/50.0/45.7%; Markdown 39.7/47.5/48.0%).
+- Closure statement: instructions and code halved against `99c1de4` with no subagents or questions (lines/words/bytes kept, whitespace-split over git blobs: all 42.08/49.38/47.87%; Python 39.36/49.96/45.72%; Markdown 39.67/47.46/47.98%).
   - Preserved exactly: public API, CLI, statuses, envelopes, diagnostics, the YAML-subset manifest parser, and X outputs; comments, docstrings, and annotations removed; tests merged by jurisdiction; router summaries removed (routes keep `Required when:`).
   - Obligation audit: 902 `99c1de4` binding statements matched; lost duties restored to their owners.
 - Owner promotion references: `docs/project/goal/goal.md` (2026-12-04 halving).
