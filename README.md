@@ -23,7 +23,7 @@ Python 3.11+, from the repository root (the governance and import root) with `-B
 
 - Full checks (governance, manifest, docs, project docs, repository hygiene, folder architecture, Python safety): `python3 -B -m scripts.check_governance_core`; add `--fail-on-safety-warnings` for strict safety, or run `--only-docs-ssot` or `--only-project-docs` alone.
 - Regression tests: `python3 -B -m unittest discover -s scripts/check_governance_core -p "test*.py" -v`
-- X workspace tests (`SSOT-DEC-001`): `python3 -B -m unittest discover -s "X-Bookmarks Import/skills/governance-autoresearch/scripts" -p "test*.py" -v`
+- X workspace tests (`SSOT-DEC-001`): `python3 -B -m unittest discover -s "X-Bookmarks Import/skills/governance-autoresearch/scripts" -p "test*.py" -v` and `python3 -B -m unittest discover -s "X-Bookmarks Import/skills/x-research/scripts" -p "test*.py" -v`
 - Vendored (from `.governance/`): add `--repo-root ..`; packaged-folder enforcement reads Python roots, root launchers, and exceptions from the pack's and the host's `docs/project/architecture/architecture.md`.
 - Changed `SKILL.md`: `python3 -B "<resolved-skill-creator>/scripts/quick_validate.py" "<changed-skill-folder>"` (format only).
 
