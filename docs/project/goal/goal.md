@@ -24,7 +24,7 @@ update_trigger: project objective, accepted intent, or verification requirements
 
 ## Durable intent
 Each record is an explicit user decision unless marked `agent`, requested intent rather than a compliance claim (status lives in the changelog); re-evaluate when the user revisits it or its owner changes.
-- 2026-12-04 (halving): "delete half the insutrctions and codebase with breaking anything,use no subagents,ask no questions", read as "without breaking". Landed: CH-20261204-001.
+- 2026-12-04 (halving): "delete half the insutrctions and codebase with breaking anything,use no subagents,ask no questions", read as "without breaking"; no-breaking is fixed ("Without breaking is a rule fixed"), so tests and exact output parity are kept even where Python stays just past half. Landed: CH-20261204-001.
 - 2026-10-24 (root launcher): a project may declare repository-root launchers in its own architecture record as a user-decided packaged-folder exception; the check accepts exactly those and rejects other root Python files ("yes al;"). Landed: CH-20261024-001.
 - 2026-10-05 (stability scope): stability work stays within packaged-folder, SSOT, SRP, and no-hardcoding intent and enforcement; agent-found gaps in unrelated owners are not implemented, decided, or raised unless asked ("This is overburden avoid"; "the intent is entirely drifted").
 - 2026-10-04 (root source; supersedes M5 in part): the folder check reads pack Python roots from the pack's architecture record at the governance root and host roots from the host's record, one record when roots coincide; hosts never re-declare pack roots; no root list or limit is hardcoded ("As.governence so direct folder is know"; "Don't hardcode via limit"). Landed: CH-20261004-001.
