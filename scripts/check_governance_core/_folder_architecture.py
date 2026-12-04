@@ -15,7 +15,7 @@ _ROOT_OWNER = PROJECT_DOCS_ROOT / "architecture/architecture.md"
 def _marker_values(document: MarkdownDocument, owner: Path, token: str, label: str) -> tuple[list[str], list[str]]:
     raw_values, raw_errors = document.markers(token)
     errors = [f"Invalid {label} marker in {owner}: {error}" for error in raw_errors]
-    values: dict[str, str] = {}
+    values = {}
     for value in raw_values:
         if canonical_relative(value) is None:
             errors.append(f"Invalid {label} in {owner}: {value!r}")
@@ -36,7 +36,7 @@ def _record_roots(record_root: Path, store: DocumentStore, inventory: Repository
     exceptions, exception_errors = _marker_values(document, owner, _EXCEPTION_TOKEN, "governance-core packaged-folder exception")
     declared_launchers, launcher_errors = _marker_values(document, owner, _LAUNCHER_TOKEN, "governance-core root launcher")
     errors += exception_errors + launcher_errors
-    launchers: list[Path] = []
+    launchers = []
     for value in declared_launchers:
         if "/" in value or not value.endswith(".py"):
             errors.append(f"Declared governance-core root launcher in {owner} must be a .py file directly in its root: {value}")
@@ -46,7 +46,7 @@ def _record_roots(record_root: Path, store: DocumentStore, inventory: Repository
             errors.append(f"Declared governance-core root launcher {value!r} in {owner}: {error}")
         else:
             launchers.append(candidate)
-    roots: dict[str, Path] = {}
+    roots = {}
     for value in values:
         candidate, error = inventory.declared(record_root, value, directory=True)
         if candidate is None:
@@ -101,7 +101,7 @@ def check_folder_architecture(repo_root: Path, governance_root: Path, store: Doc
                 for kind, paths in (("source root", exception_roots), ("root launcher", launchers)) for path in sorted(paths)]
     import_bases = tuple(sorted({root.parent for root in roots}))
     entry_dirs = frozenset(path.parent for path in files if path.name == PACKAGE_ENTRY)
-    python_dirs: set[Path] = set()
+    python_dirs = set()
     for path in files:
         relative = path.relative_to(repo_root).as_posix()
         root = next((candidate for candidate in roots if candidate in path.parents), None)

@@ -1,24 +1,37 @@
+import ast
 import re
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 from typing import Iterable
 from urllib.parse import unquote
 
-from scripts.check_governance_core._python_modules import PythonModule, parse_python
-
 
 _HEADING = re.compile(r"^[ ]{0,3}(#{1,6})[ \t]+(.+?)[ \t]*#*[ \t]*$")
 _FENCE = re.compile(r"^[ ]{0,3}(`{3,}|~{3,})(.*)$")
 _DATED_FOLDER = re.compile(r"^[0-9]{4}-[0-9]{2}-[0-9]{2}-.+$")
+_NUMBERED_FOLDER = re.compile(r"^[0-9]{2}-(?P<name>.+)$")
 _LINK = re.compile(r"\[[^\]]+\]\(([^)]+)\)")
 MAX_ROUTED_DOCUMENTS = 10_000
-# Root authority and docs-tree locations, relative to their root; every handler reuses these.
 CONSTITUTION_PATH = "AGENTS.md"
 ORCHESTRATION_PATH = "Orchestration.md"
 DOCS_ROOT = Path("docs")
 AGENTS_DOCS_ROOT = DOCS_ROOT / "agents"
 PROJECT_DOCS_ROOT = DOCS_ROOT / "project"
 SKILL_FILENAME = "SKILL.md"
+
+
+@dataclass(frozen=True)
+class PythonModule:
+    tree: ast.Module
+    imports: tuple[ast.Import | ast.ImportFrom, ...]
+
+
+def parse_python(text: str, filename: str) -> tuple[PythonModule | None, SyntaxError | None]:
+    try:
+        tree = ast.parse(text, filename=filename)
+    except SyntaxError as exc:
+        return None, exc
+    return PythonModule(tree, tuple(node for node in ast.walk(tree) if isinstance(node, (ast.Import, ast.ImportFrom)))), None
 
 
 @dataclass(frozen=True)
@@ -44,11 +57,11 @@ class MarkdownDocument:
         return parse_markdown("\n".join(line for number, line in self.operative_lines if start.line < number < end_line))
 
     def markers(self, token: str) -> tuple[tuple[str, ...], tuple[str, ...]]:
-        """Exact single-space grammar; blockquoted lines are non-operative examples, like fenced and indented code."""
+        """Blockquoted lines are non-operative examples, like fenced and indented code."""
 
         pattern = re.compile(rf"<!-- {re.escape(token)} (\S(?:.*\S)?) -->")
-        values: list[str] = []
-        errors: list[str] = []
+        values = []
+        errors = []
         for _number, line in self.operative_lines:
             if token not in line or line.lstrip().startswith(">"):
                 continue
@@ -69,53 +82,43 @@ class MarkdownDocument:
 
 class DocumentStore:
     def __init__(self) -> None:
-        self._resolved: dict[Path, Path] = {}
         self._text: dict[Path, tuple[str | None, str | None]] = {}
         self._markdown: dict[Path, tuple[MarkdownDocument | None, str | None]] = {}
         self._python: dict[tuple[Path, str], tuple[PythonModule | None, SyntaxError | None]] = {}
 
     def read_text(self, path: Path) -> tuple[str | None, str | None]:
-        resolved = self._resolve(path)
-        if resolved in self._text:
-            return self._text[resolved]
+        if path in self._text:
+            return self._text[path]
         try:
-            with resolved.open("r", encoding="utf-8", newline="") as handle:
+            with path.open("r", encoding="utf-8", newline="") as handle:
                 value = handle.read()
-            result: tuple[str | None, str | None] = (value, None)
+            result = (value, None)
         except FileNotFoundError:
             result = (None, f"Missing required file: {path}")
         except UnicodeDecodeError as exc:
             result = (None, f"Invalid UTF-8 in {path}: byte {exc.start}")
         except OSError as exc:
             result = (None, f"Unable to read {path}: {exc}")
-        self._text[resolved] = result
+        self._text[path] = result
         return result
 
     def markdown(self, path: Path) -> tuple[MarkdownDocument | None, str | None]:
-        resolved = self._resolve(path)
-        if resolved not in self._markdown:
+        if path not in self._markdown:
             text, error = self.read_text(path)
-            self._markdown[resolved] = (parse_markdown(text), None) if text is not None else (None, error)
-        return self._markdown[resolved]
+            self._markdown[path] = (parse_markdown(text), None) if text is not None else (None, error)
+        return self._markdown[path]
 
     def python_module(self, path: Path, text: str) -> tuple[PythonModule | None, SyntaxError | None]:
-        """Parse one decoded Python source once per run; consumers share the tree and its import index."""
-
-        key = (self._resolve(path), text)
+        key = (path, text)
         if key not in self._python:
             self._python[key] = parse_python(text, str(path))
         return self._python[key]
 
-    def _resolve(self, path: Path) -> Path:
-        if path not in self._resolved:
-            self._resolved[path] = path.resolve()
-        return self._resolved[path]
-
 
 def parse_markdown(text: str) -> MarkdownDocument:
-    operative: list[tuple[int, str]] = []
-    headings: list[Heading] = []
-    fence_char: str | None = None
+    operative = []
+    headings = []
+    fence_char = None
     fence_length = 0
     for line_no, line in enumerate(text.splitlines(), start=1):
         fence = _FENCE.match(line)
@@ -136,9 +139,8 @@ def parse_markdown(text: str) -> MarkdownDocument:
 
 
 def _authority_name(folder_name: str) -> str:
-    """Dated evidence folders (``YYYY-MM-DD-<slug>``) share the evidence authority; every other folder names its own."""
-
-    return "evidence" if _DATED_FOLDER.match(folder_name) else folder_name
+    numbered = _NUMBERED_FOLDER.match(folder_name)
+    return numbered.group("name") if numbered else "evidence" if _DATED_FOLDER.match(folder_name) else folder_name
 
 
 def router_filename(folder_name: str) -> str:
@@ -161,8 +163,8 @@ def normalize_link(raw_target: str) -> str | None:
 
 
 def router_targets(document: MarkdownDocument) -> tuple[list[str], list[str]]:
-    errors: list[str] = []
-    targets: list[str] = []
+    errors = []
+    targets = []
     content = [(line_no, line) for line_no, line in document.operative_lines if line.strip()]
     if not content or not _HEADING.match(content[0][1]):
         return targets, ["Router must begin with a Markdown heading."]
@@ -194,10 +196,10 @@ def routed_markdown_corpus(governance_root: Path, store: DocumentStore, availabl
                    for path in available.values() for parent in (path.parent, *path.parent.parents)
                    if parent == docs_root or docs_root in parent.parents}
     folded = {key.casefold() for key in (*directories, *available)}
-    errors: list[str] = []
-    leaves: list[str] = []
-    visited: set[Path] = set(reserved_paths)
-    active: set[Path] = set()
+    errors = []
+    leaves = []
+    visited = set(reserved_paths)
+    active = set()
 
     def visit(router: Path) -> None:
         key = router.relative_to(governance_root).as_posix()
@@ -257,7 +259,7 @@ def frontmatter(text: str) -> dict[str, str]:
     lines = text.splitlines()
     if not lines or lines[0].strip() != "---":
         return {}
-    values: dict[str, str] = {}
+    values = {}
     for line in lines[1:]:
         if line.strip() == "---":
             return values
@@ -268,10 +270,6 @@ def frontmatter(text: str) -> dict[str, str]:
 
 
 def declared_doc_types(policy_text: str) -> tuple[str, ...]:
-    """Read the allowed doc_type domain from the docs-policy owner example."""
-
     matches = re.findall(r"^[ ]{0,3}doc_type:\s*([a-z]+(?:\|[a-z]+)+)\s*$", policy_text, re.MULTILINE)
-    if not matches:
-        return ()
-    values = tuple(dict.fromkeys(matches[0].split("|")))
+    values = tuple(dict.fromkeys(matches[0].split("|"))) if matches else ()
     return values if all(match.split("|") == list(values) for match in matches) else ()

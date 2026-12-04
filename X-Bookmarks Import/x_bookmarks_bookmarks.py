@@ -20,19 +20,22 @@ MAX_RATE_LIMIT_RETRIES = 5
 
 
 def fetch_current_user(token: str) -> tuple[str, str]:
-    data = x_get(token, "https://api.twitter.com/2/users/me", label="User lookup")
+    data = x_get(token, "https://api.twitter.com/2/users/me", label="User lookup",
+                 **dict.fromkeys(("exhausted", "auth", "failed"), "Failed to get user info ({status}): {summary}"))
     return data["data"]["id"], data["data"]["username"]
 
 
 def fetch_bookmarks(user_id: str, token: str, since: datetime) -> tuple[list[dict], dict[str, dict]]:
     url = f"https://api.x.com/2/users/{user_id}/bookmarks"
     params = dict(FIELDS)
-    all_tweets: list[dict] = []
-    includes: dict[str, dict] = {}
+    all_tweets = []
+    includes = {}
     page = 0
     logger.info("Fetching bookmarks since %s...", since.strftime("%Y-%m-%d"))
     while True:
-        data = x_get(token, url, params, label="Bookmark fetch", max_retries=MAX_RATE_LIMIT_RETRIES)
+        data = x_get(token, url, params, label="Bookmark fetch", max_retries=MAX_RATE_LIMIT_RETRIES,
+                     auth="{label} failed ({status}): {summary}", exhausted="Rate limit persisted after {bound} retries.",
+                     waiting="Rate limited while fetching bookmarks; waiting {delay} seconds before retry {attempt}/{bound}.")
         if "data" not in data:
             break
         page += 1

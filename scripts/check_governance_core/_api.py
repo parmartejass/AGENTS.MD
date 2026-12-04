@@ -19,7 +19,7 @@ def _request_error(request: object, allowed: frozenset[str]) -> str | None:
         value = request.get(field)
         if value is not None and not isinstance(value, (str, Path)):
             return f"{field} must be a path string, Path, or null"
-        if field in request and isinstance(value, (str, Path)) and not str(value).strip():
+        if value is not None and not str(value).strip():
             return f"{field} must not be empty when provided"
     if "mode" not in allowed:
         return None
@@ -50,9 +50,9 @@ def _guarded(request: object, allowed: frozenset[str], run, failure, label: str)
 def run_checks(request: Mapping[str, object]) -> dict[str, object]:
     """Unsupported keys are rejected so extension remains an explicit public-contract change."""
 
-    return _guarded(request, _CHECK_REQUEST_KEYS, lambda value: execute(value), check_result, "governance-check")
+    return _guarded(request, _CHECK_REQUEST_KEYS, execute, check_result, "governance-check")
 
 
 def resolve_documents(request: Mapping[str, object]) -> dict[str, object]:
-    return _guarded(request, _DOCUMENT_REQUEST_KEYS, lambda value: resolve_documents_request(value),
+    return _guarded(request, _DOCUMENT_REQUEST_KEYS, resolve_documents_request,
                     lambda status, errors: document_result(status, [], errors), "governance-document resolution")

@@ -26,10 +26,6 @@ def _canonical_key(value: str) -> str | None:
     return None if declared is None else "/".join(part.casefold() for part in declared.parts)
 
 
-def _string_list(value: object) -> bool:
-    return isinstance(value, list) and bool(value) and all(isinstance(item, str) and item.strip() for item in value)
-
-
 def _key_errors(label: str, mapping: dict, required: set[str], allowed: set[str]) -> list[str]:
     return ([f"{label} missing required key: {key}" for key in sorted(required - set(mapping))]
             + [f"{label} has unsupported key: {key}" for key in sorted(set(mapping) - allowed)])
@@ -54,7 +50,7 @@ def _structure_errors(data: dict[str, Any]) -> tuple[list[str], list[tuple[str, 
     if not isinstance(semantic, dict):
         errors.append("semantic_queries must be a mapping")
         semantic = {}
-    authority_lists: list[tuple[str, object]] = [("fallback_authorities", data.get("fallback_authorities"))]
+    authority_lists = [("fallback_authorities", data.get("fallback_authorities"))]
     for name, profile in profiles.items():
         label = f"profiles.{name}"
         if not isinstance(profile, dict):
@@ -75,7 +71,7 @@ def _structure_errors(data: dict[str, Any]) -> tuple[list[str], list[tuple[str, 
     for name, queries in semantic.items():
         if name not in profiles:
             errors.append(f"semantic_queries.{name} has no profile")
-        if not _string_list(queries):
+        if not isinstance(queries, list) or not queries or not all(isinstance(item, str) and item.strip() for item in queries):
             errors.append(f"semantic_queries.{name} must be a non-empty string list")
     return errors, authority_lists
 
@@ -85,7 +81,7 @@ def validate_manifest(governance_root: Path, store: DocumentStore, inventory: Re
     text, read_error = inventory.read_text(store, governance_root / MANIFEST_PATH)
     if text is None:
         return [read_error or ""]
-    try:  # the manifest is written in the JSON subset of YAML, so the standard-library reader parses it
+    try:  # the manifest is JSON-subset YAML
         data = json.loads(text, object_pairs_hook=_unique_keys)
     except json.JSONDecodeError as exc:
         return [f"{MANIFEST_PATH}: invalid JSON-subset YAML at line {exc.lineno}: {exc.msg}"]
@@ -99,7 +95,7 @@ def validate_manifest(governance_root: Path, store: DocumentStore, inventory: Re
         if not isinstance(values, list) or not values:
             errors.append(f"{label} must be a non-empty list")
             continue
-        seen: set[str] = set()
+        seen = set()
         for value in values:
             key = _canonical_key(value) if isinstance(value, str) else None
             if key is None:

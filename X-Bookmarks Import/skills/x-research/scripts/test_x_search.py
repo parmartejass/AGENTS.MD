@@ -35,7 +35,7 @@ def run(cli, *args):
 
 
 class XSearchRegistryTests(unittest.TestCase):
-    def test_default_and_each_registered_mode_dispatch_through_the_cli(self) -> None:
+    def test_default_and_each_registered_mode_dispatch_through_the_cli(self):
         cli, runtime = isolated_cli()
         self.assertEqual(["full", "compact", "json"], list(cli["EMITTERS"]))
         for mode in cli["EMITTERS"]:
@@ -46,9 +46,9 @@ class XSearchRegistryTests(unittest.TestCase):
                 with patch.dict(cli["EMITTERS"], handlers):
                     run(cli, "topic", *flag)
                 handlers[expected].assert_called_once_with(RESULT, "topic", 7)
-                self.assertTrue(all(not handler.called for mode, handler in handlers.items() if mode != expected))
+                self.assertEqual([expected], [mode for mode, handler in handlers.items() if handler.called])
 
-    def test_help_and_invalid_modes_preserve_exact_cli_strings(self) -> None:
+    def test_help_and_invalid_modes_preserve_exact_cli_strings(self):
         cli, runtime = isolated_cli()
         run(cli, "--help")
         runtime.write_stdout_line.assert_called_once_with(USAGE)
@@ -58,7 +58,7 @@ class XSearchRegistryTests(unittest.TestCase):
             self.assertEqual(message, str(caught.exception))
         cli["search"].assert_not_called()
 
-    def test_registered_extension_reaches_parser_help_error_and_dispatch(self) -> None:
+    def test_registered_extension_reaches_parser_help_error_and_dispatch(self):
         cli, runtime = isolated_cli()
         cli["EMITTERS"]["synthetic"] = extension = Mock()
         run(cli, "topic", "--emit=synthetic")

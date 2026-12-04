@@ -1,9 +1,8 @@
-import tempfile
 import unittest
 from pathlib import Path
 
 from scripts.check_governance_core import resolve_documents
-from scripts.check_governance_core._test_support import REPOSITORY_ROOT, install_root_authorities, write
+from scripts.check_governance_core._test_support import REPOSITORY_ROOT, install_root_authorities, temp_root, write
 
 
 AGENTS_ROUTER = ("# Agents\n\n- [MCP](mcp/mcp_index.md) - MCP. Required when: using MCP.\n"
@@ -26,15 +25,14 @@ def corpus_fixture(root: Path, agents_router: str = AGENTS_ROUTER, mcp_router: s
 
 
 class DocumentResolutionTests(unittest.TestCase):
-    def test_live_corpus_contains_mcp_and_skill_leaves(self) -> None:
+    def test_live_corpus_contains_mcp_and_skill_leaves(self):
         result = resolve(REPOSITORY_ROOT)
         self.assertEqual("PASSED", result["status"], result)
         for leaf in ("docs/agents/governance/mcp/mcp.md", "docs/agents/governance/skills/x-api-data-access/SKILL.md"):
             self.assertIn(leaf, result["documents"])
 
-    def test_corpus_is_router_ordered_and_manifest_independent(self) -> None:
-        with tempfile.TemporaryDirectory() as temp:
-            root = Path(temp)
+    def test_corpus_is_router_ordered_and_manifest_independent(self):
+        with temp_root() as root:
             corpus_fixture(root)
             write(root / "agents-manifest.yaml", "not: [valid: yaml\n")
             result = resolve(root)
@@ -42,7 +40,7 @@ class DocumentResolutionTests(unittest.TestCase):
             self.assertEqual(["AGENTS.md", "Orchestration.md", "docs/agents/mcp/00-mcp-standards/mcp-standards.md",
                               "docs/agents/workflow-registry/workflow-registry.md"], result["documents"])
 
-    def test_invalid_topology_fails_with_empty_corpus(self) -> None:
+    def test_invalid_topology_fails_with_empty_corpus(self):
         cases = {
             "canonical child router": (AGENTS_ROUTER + "- [Empty](empty/) - empty. Required when: empty.\n", MCP_ROUTER),
             "missing": (AGENTS_ROUTER + "- [Missing](missing/missing.md) - missing. Required when: missing.\n", MCP_ROUTER),
@@ -52,11 +50,10 @@ class DocumentResolutionTests(unittest.TestCase):
                                        MCP_ROUTER),
         }
         for expected, routers in cases.items():
-            with self.subTest(expected=expected), tempfile.TemporaryDirectory() as temp:
-                root = Path(temp)
+            with self.subTest(expected=expected), temp_root() as root:
                 corpus_fixture(root, *routers)
                 (root / "docs/agents/empty").mkdir()
                 result = resolve(root)
                 self.assertEqual(("FAILED", []), (result["status"], result["documents"]), result)
-                self.assertTrue(any(expected in error for error in result["errors"]), result)
+                self.assertIn(expected, "\n".join(result["errors"]), result)
 

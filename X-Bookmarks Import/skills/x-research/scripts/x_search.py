@@ -1,6 +1,5 @@
-"""X Research Tool: search recent tweets on a topic with full data (app-only bearer token, 7-day window).
+"""X Research Tool: search recent tweets on a topic (app-only bearer token, 7-day window; usage: --help).
 
-Usage: python3 x_search.py "topic" [--days=7] [--limit=100] [--no-retweets] [--lang=en] [--emit=full|compact|json]
 Reads X_BEARER_TOKEN through x_runtime.load_env (nearest .env upward from this directory).
 """
 
@@ -28,6 +27,7 @@ logger = logging.getLogger(__name__)
 load_env(Path(__file__).resolve().parent)
 BEARER = os.environ.get("X_BEARER_TOKEN", "")
 MAX_RATE_LIMIT_RETRIES = 2
+INT_BOUNDS = {"--days": 7, "--limit": 1000}
 FIELDS = {"tweet.fields": "id,text,author_id,created_at,conversation_id,public_metrics,entities,referenced_tweets,attachments,lang,"
           "note_tweet,context_annotations", "expansions": "author_id,referenced_tweets.id,attachments.media_keys",
           "user.fields": "id,name,username,description,public_metrics,verified,verified_type,profile_image_url,location",
@@ -39,20 +39,14 @@ def parse_args():
     positional = []
     for arg in sys.argv[1:]:
         flag, separator, value = arg.partition("=")
-        if flag == "--days" and separator:
-            opts["days"] = parse_int_arg(value, flag_name="--days", minimum=1, maximum=7)
-        elif flag == "--limit" and separator:
-            opts["limit"] = parse_int_arg(value, flag_name="--limit", minimum=1, maximum=1000)
-        elif arg == "--no-retweets":
+        if arg == "--no-retweets":
             opts["no_retweets"] = True
-        elif flag == "--lang" and separator:
-            opts["lang"] = value
-        elif flag == "--emit" and separator:
-            if value not in EMITTERS:
-                raise UsageError(f"--emit must be one of: {', '.join(EMITTERS)}.")
-            opts["emit"] = value
-        else:
+        elif not separator or flag not in {"--days", "--limit", "--lang", "--emit"}:
             positional.append(arg)
+        elif flag == "--emit" and value not in EMITTERS:
+            raise UsageError(f"--emit must be one of: {', '.join(EMITTERS)}.")
+        else:
+            opts[flag[2:]] = parse_int_arg(value, flag_name=flag, minimum=1, maximum=INT_BOUNDS[flag]) if flag in INT_BOUNDS else value
     opts["topic"] = " ".join(positional)
     return opts
 
@@ -78,7 +72,7 @@ def score_tweet(tweet):
 
 
 def enrich(tweets, includes):
-    enriched = [enrich_tweet(tweet, includes) for tweet in tweets]
+    enriched = [enrich_tweet(tweet, includes, nested=False) for tweet in tweets]
     for tweet in enriched:
         tweet["_score"] = score_tweet(tweet)
     return sorted(enriched, key=lambda item: item["_score"], reverse=True)
@@ -101,7 +95,7 @@ def emit_full(tweets, topic, days):
         for name, count in sorted(themes.items(), key=lambda item: -item[1])[:10]:
             out(f"- {name} ({count})")
         out()
-    links: dict[str, dict] = {}
+    links = {}
     for tweet in tweets:
         for url_info in tweet.get("entities", {}).get("urls", []):
             expanded = url_info.get("expanded_url", "")

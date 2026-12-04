@@ -1,11 +1,10 @@
 import ast
 from pathlib import Path
 
-from scripts.check_governance_core._documents import DocumentStore
-from scripts.check_governance_core._python_modules import PythonModule
+from scripts.check_governance_core._documents import DocumentStore, PythonModule
 
 
-# Native package mechanics (coding owner table): the entry declares the public members; the launcher delegates.
+# Native package mechanics per the coding owner table.
 PACKAGE_ENTRY = "__init__.py"
 _LAUNCHER = "__main__.py"
 _INTERNAL_MODULE_PREFIXES = ("_", "test")
@@ -15,14 +14,8 @@ def _is_private(name: str) -> bool:
     return name.startswith("_") and not (len(name) > 4 and name.endswith("__") and name.startswith("__"))
 
 
-def module_name_errors(path: Path, relative: str) -> list[str]:
-    if path.name in {PACKAGE_ENTRY, _LAUNCHER} or path.stem.startswith(_INTERNAL_MODULE_PREFIXES):
-        return []
-    return [f"Python module inside a package must be a private `_` module or a `test*` module: {relative}"]
-
-
 def _bound_public_names(tree: ast.Module) -> set[str]:
-    names: set[str] = set()
+    names = set()
     for node in tree.body:
         if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
             names.add(node.name)
@@ -69,8 +62,8 @@ def _delegated_name(node: ast.stmt) -> str | None:
 
 def launcher_errors(tree: ast.Module, relative: str, package: str) -> list[str]:
     error = f"Package launcher must only import and delegate to its package entry under the `__main__` guard: {relative}"
-    entry_members: set[str] = set()
-    guards: list[ast.If] = []
+    entry_members = set()
+    guards = []
     for index, node in enumerate(tree.body):
         if index == 0 and isinstance(node, ast.Expr) and isinstance(node.value, ast.Constant) and isinstance(node.value.value, str):
             continue
@@ -90,7 +83,7 @@ def launcher_errors(tree: ast.Module, relative: str, package: str) -> list[str]:
 
 def _imports(import_nodes: tuple[ast.Import | ast.ImportFrom, ...], path: Path, bases: tuple[Path, ...]
              ) -> list[tuple[int, Path, str, tuple[str, ...]]]:
-    found: list[tuple[int, Path, str, tuple[str, ...]]] = []
+    found = []
     for node in import_nodes:
         if isinstance(node, ast.Import):
             for alias in node.names:
@@ -108,8 +101,8 @@ def _imports(import_nodes: tuple[ast.Import | ast.ImportFrom, ...], path: Path, 
 
 def deep_import_errors(module: PythonModule, path: Path, bases: tuple[Path, ...], relative: str,
                        package_dirs: frozenset[Path]) -> list[str]:
-    errors: list[str] = []
-    reported: set[tuple[int, Path]] = set()
+    errors = []
+    reported = set()
     for line, base, dots, segments in _imports(module.imports, path, bases):
         private_index = next((index for index, segment in enumerate(segments) if _is_private(segment)), None)
         if private_index is None:
@@ -126,12 +119,13 @@ def interface_errors(path: Path, root: Path, import_bases: tuple[Path, ...], rel
                      package_dirs: frozenset[Path]) -> list[str]:
     """Absolute imports resolve against each declared root's parent."""
 
-    errors = module_name_errors(path, relative)
+    errors = [] if path.name in {PACKAGE_ENTRY, _LAUNCHER} or path.stem.startswith(_INTERNAL_MODULE_PREFIXES) else [
+        f"Python module inside a package must be a private `_` module or a `test*` module: {relative}"]
     text, read_error = store.read_text(path)
     if text is None:
         return errors + [read_error or ""]
     module, syntax_error = store.python_module(path, text)
-    if module is None:  # parse_python returns a module or its SyntaxError
+    if module is None:
         return errors + [f"Python module cannot be parsed for packaged-folder witnesses: "
                          f"{relative}:{syntax_error.lineno or 1}: {syntax_error.msg}"]
     if path.name == PACKAGE_ENTRY:

@@ -45,8 +45,8 @@ def configure_logging() -> None:
 def load_env(start_dir: Path, *, max_levels: int = 8) -> Path | None:
     """Load the nearest `.env` upward from start_dir without overriding process variables."""
 
-    current = start_dir.resolve()
-    for _ in range(max_levels):
+    resolved = start_dir.resolve()
+    for current in (resolved, *resolved.parents)[:max_levels]:
         env_path = current / ".env"
         if env_path.exists():
             for line in env_path.read_text(encoding="utf-8").splitlines():
@@ -54,9 +54,6 @@ def load_env(start_dir: Path, *, max_levels: int = 8) -> Path | None:
                 if separator and not key.startswith("#"):
                     os.environ.setdefault(key.strip(), value.strip().strip("'\""))
             return env_path
-        if current.parent == current:
-            break
-        current = current.parent
     return None
 
 
@@ -67,8 +64,7 @@ def request_json(method: str, url: str, *, headers: Mapping[str, str] | None = N
     if form_data is not None:
         body = urlencode(form_data).encode()
         request_headers.setdefault("Content-Type", "application/x-www-form-urlencoded")
-    full_url = url + ("?" + urlencode(params) if params else "")
-    request = Request(full_url, data=body, headers=request_headers, method=method.upper())
+    request = Request(url + ("?" + urlencode(params) if params else ""), data=body, headers=request_headers, method=method.upper())
     try:
         with urlopen(request, timeout=DEFAULT_HTTP_TIMEOUT) as response:
             data = _decode(response.read(), f"{context} response", strict=True)
@@ -80,22 +76,28 @@ def request_json(method: str, url: str, *, headers: Mapping[str, str] | None = N
         raise RuntimeRequestError(f"{context} request failed: {exc.reason}") from exc
 
 
-def x_get(token: str, url: str, params: Mapping[str, str] | None = None, *, label: str, max_retries: int = 0) -> Any:
-    """Bearer GET returning the 200 JSON body; 429s retry visibly up to max_retries, every other failure raises."""
+def x_get(token: str, url: str, params: Mapping[str, str] | None = None, *, label: str, max_retries: int = 0,
+          **wording: str) -> Any:
+    """``wording`` overrides message templates; they format label, status, bound, summary, delay, and attempt."""
 
-    for attempt in range(max_retries + 1):
+    messages = {"waiting": "{label} rate limited; waiting {delay} seconds before retry {attempt}/{bound}.",
+                "exhausted": "{label} rate limit persisted after bounded retries.",
+                "auth": "{label} authentication failed ({status}): {summary}", "failed": "{label} failed ({status}): {summary}", **wording}
+
+    def message(key: str, **values: object) -> str:
+        return messages[key].format(label=label, status=response.status, bound=max_retries, **values)
+
+    for attempt in range(1, max_retries + 2):
         response = request_json("GET", url, headers={"Authorization": f"Bearer {token}"}, params=params, context=f"GET {url}")
         if response.status != 429:
             break
-        if attempt == max_retries:
-            raise RuntimeError(f"{label} rate limit persisted after the retry bound ({max_retries}).")
+        if attempt > max_retries:
+            raise RuntimeError(message("exhausted", summary=summarize_payload(response.data)))
         delay = parse_retry_delay_seconds(response.headers)
-        logger.warning("%s rate limited; waiting %s seconds before retry %s/%s.", label, delay, attempt + 1, max_retries)
+        logger.warning(message("waiting", delay=delay, attempt=attempt))
         time.sleep(delay)
-    if response.status in {401, 403}:
-        raise RuntimeError(f"{label} authentication failed ({response.status}): {summarize_payload(response.data)}")
     if response.status != 200:
-        raise RuntimeError(f"{label} failed ({response.status}): {summarize_payload(response.data)}")
+        raise RuntimeError(message("auth" if response.status in {401, 403} else "failed", summary=summarize_payload(response.data)))
     return response.data
 
 
@@ -109,8 +111,8 @@ def search_recent(token: str, query: str, *, days: int, limit: int, fields: Mapp
     params = {"query": query, "max_results": "",
               "start_time": (datetime.now(timezone.utc) - timedelta(days=days)).strftime("%Y-%m-%dT%H:%M:%SZ"),
               "sort_order": "relevancy", **fields}
-    tweets: list[dict] = []
-    includes: dict[str, dict] = {}
+    tweets = []
+    includes = {}
     page = 0
     while len(tweets) < limit:
         params["max_results"] = str(max(10, min(limit - len(tweets), 100)))
@@ -127,17 +129,18 @@ def search_recent(token: str, query: str, *, days: int, limit: int, fields: Mapp
     return tweets, includes
 
 
-def enrich_tweet(tweet: dict, includes: Mapping[str, dict]) -> dict:
+def enrich_tweet(tweet: dict, includes: Mapping[str, dict], *, nested: bool = True) -> dict:
+    """nested=False keeps the x_search shape: no polls, no referenced-tweet authors."""
     users, item = includes.get("users", {}), dict(tweet)
     if item.get("author_id") in users:
         item["author"] = users[item["author_id"]]
-    for field, name in (("media_keys", "media"), ("poll_ids", "polls")):
+    for field, name in (("media_keys", "media"), ("poll_ids", "polls"))[:1 + nested]:
         if field in item.get("attachments", {}):
             item[name] = [includes[name][key] for key in item["attachments"][field] if key in includes.get(name, {})]
     for ref in item.get("referenced_tweets", []):
         if ref.get("id") in includes.get("tweets", {}):
             ref["tweet_data"] = dict(includes["tweets"][ref["id"]])
-            if ref["tweet_data"].get("author_id") in users:
+            if nested and ref["tweet_data"].get("author_id") in users:
                 ref["tweet_data"]["author"] = users[ref["tweet_data"]["author_id"]]
     if users.get(item.get("author_id"), {}).get("username"):
         item["tweet_url"] = f"https://x.com/{users[item['author_id']]['username']}/status/{item['id']}"
@@ -170,26 +173,26 @@ def summarize_payload(value: Any) -> str:
     return rendered if len(rendered) <= 300 else rendered[:297] + "..."
 
 
-def _chmod(path: Path, mode: int) -> None:
+def _chmod(path: Path, label: str) -> None:
     try:
-        os.chmod(path, mode)
+        os.chmod(path, 0o600)
     except OSError:
-        logger.debug("Could not set file mode for %s", path, exc_info=True)
+        logger.debug("Could not set %s mode for %s", label, path, exc_info=True)
 
 
 def atomic_write_text(target: Path, content: str) -> None:  # owner-only (0600) token storage
     target.parent.mkdir(parents=True, exist_ok=True)
-    temp_path: Path | None = None
+    temp_path = None
     try:
         with tempfile.NamedTemporaryFile("w", encoding="utf-8", dir=str(target.parent), delete=False,
                                          prefix=f".{target.name}.", suffix=".tmp") as handle:
             temp_path = Path(handle.name)
-            _chmod(temp_path, 0o600)
+            _chmod(temp_path, "temporary file")
             handle.write(content)
             handle.flush()
             os.fsync(handle.fileno())
         temp_path.replace(target)
-        _chmod(target, 0o600)
+        _chmod(target, "file")
     finally:
         if temp_path is not None and temp_path.exists():
             temp_path.unlink(missing_ok=True)
@@ -218,11 +221,9 @@ def write_json_stdout(payload: Any) -> None:
 
 
 def parse_retry_delay_seconds(headers: Mapping[str, str] | None) -> int:
-    """Bound the wait from Retry-After, else X-Rate-Limit-Reset, else the default."""
-
     normalized = {str(key).lower(): str(value) for key, value in (headers or {}).items()}
-    for name, offset in (("retry-after", 0), ("x-rate-limit-reset", int(time.time()))):
-        raw = normalized.get(name)
+    for name, offset in (("Retry-After", 0), ("X-Rate-Limit-Reset", int(time.time()))):
+        raw = normalized.get(name.lower())
         if raw:
             try:
                 return max(1, min(int(float(raw)) - offset, MAX_RETRY_DELAY_SECONDS))

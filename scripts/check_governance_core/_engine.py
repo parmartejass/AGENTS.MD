@@ -14,7 +14,7 @@ from scripts.check_governance_core._repository_checks import check_repository
 from scripts.check_governance_core._results import check_result, document_result
 
 
-# The package lives at <governance root>/<declared source root>/<package>; the import root is the governance root.
+# <governance root>/<declared source root>/<package>: the import root is the governance root.
 DEFAULT_GOVERNANCE_ROOT = Path(__file__).resolve().parents[2]
 
 
@@ -46,7 +46,7 @@ CHECK_REGISTRY: tuple[tuple[str, Check], ...] = (
     ("docs", lambda c: check_docs(c.repo_root, c.governance_root, c.store, c.inventory)),
     ("project_docs", lambda c: (check_project_docs(c.repo_root, c.governance_root, c.store, c.inventory), [])),
     ("repository", lambda c: (check_repository(
-        c.repo_root, c.inventory, enforce_tracked_ignored=c.repo_root == c.governance_root), [])),
+        c.repo_root, c.store, c.inventory, enforce_tracked_ignored=c.repo_root == c.governance_root), [])),
     ("folder_architecture", _after_foundations(lambda c: check_folder_architecture(
         c.repo_root, c.governance_root, c.store, c.inventory,
         coding_policy_path=c.governance_root / c.foundations.roles["coding_principles"]))),
@@ -67,7 +67,6 @@ def _resolve_roots(request: dict[str, object]) -> tuple[Path, Path, RepositoryIn
     governance_root, error = inventory.resolve_scan_root(governance_request)
     if error:
         raise ValueError(f"governance_root validation failed: {error}")
-    assert inventory.repository_root is not None and governance_root is not None
     return inventory.repository_root, governance_root, inventory
 
 
@@ -81,7 +80,7 @@ def execute(request: dict[str, object]) -> dict[str, object]:
     foundations = resolve_foundations(governance_root, store, inventory, contract_errors) if full else FoundationContract({}, ())
     context = CheckContext(repo_root, governance_root, store, inventory, contract_errors, foundations,
                            bool(request.get("fail_on_safety_warnings", False)))
-    records: list[dict[str, object]] = []
+    records = []
     for check_id, check in CHECK_REGISTRY:
         if check_id not in selected:
             continue

@@ -1,7 +1,6 @@
 """Export the last DAYS_BACK days of X bookmarks with full data (OAuth 2.0 PKCE, standard library only).
 
-The first run opens a browser for authorization and saves the token; later runs reuse or refresh it.
-Usage: python3 fetch_bookmarks.py
+Usage: python3 fetch_bookmarks.py (the first run authorizes in a browser; later runs reuse or refresh the token)
 """
 
 import logging

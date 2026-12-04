@@ -55,14 +55,14 @@ def _foundation_declarations(document: MarkdownDocument) -> tuple[dict[str, str]
         return versions, source.markers("foundation-authority:")
 
     versions, (values, marker_errors) = declarations(document)
-    errors: list[str] = []
+    errors = []
     if (versions, (values, marker_errors)) != declarations(section):
         errors.append(prefix + "place all operative declarations inside the owner section")
     if versions != ["foundation_contract_version: 1"]:
         errors.append(prefix + "declare exactly one supported foundation_contract_version: 1")
     errors.extend(prefix + error for error in marker_errors)
-    declared: dict[str, str] = {}
-    seen_paths: set[str] = set()
+    declared = {}
+    seen_paths = set()
     for value in values:
         marker = _FOUNDATION_DECLARATION.fullmatch(value)
         if marker is None:
@@ -86,8 +86,6 @@ def _foundation_declarations(document: MarkdownDocument) -> tuple[dict[str, str]
 
 def resolve_foundations(governance_root: Path, store: DocumentStore, inventory: RepositoryInventory,
                         contract_errors: tuple[str, ...]) -> FoundationContract:
-    """Resolve unconditional startup owners separately from the research corpus."""
-
     document, error = inventory.read_markdown(store, governance_root / CONSTITUTION_PATH)
     if contract_errors or document is None:
         return FoundationContract({}, contract_errors or (error or "",))
@@ -131,12 +129,8 @@ def _validate_principles(document: MarkdownDocument) -> list[str]:
     operative = {number for number, _line in document.operative_lines}
     if any(number not in operative and lines[number - 1].strip() for number in range(start + 1, end)):
         return [prefix + "restore operative headings and paragraphs; code examples cannot define principles"]
-    body = lines[start:end - 1]
-    while body and not body[0].strip():
-        body.pop(0)
-    while body and not body[-1].strip():
-        body.pop()
-    parts = re.split(r"\n(?:[ \t]*\n)+", "\n".join(body))
+    body = re.sub(r"^\s*\n|\n\s*$", "", "\n".join(lines[start:end - 1]))  # drop blank edge lines only
+    parts = re.split(r"\n(?:[ \t]*\n)+", body)
     expected = list(range(first, last + 1))
     if len(parts) != len(expected) * 2:
         return [prefix + "restore every declared identifier with exactly one blank-line-delimited MUST paragraph"]

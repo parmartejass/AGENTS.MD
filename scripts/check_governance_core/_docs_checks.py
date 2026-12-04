@@ -7,8 +7,7 @@ from scripts.check_governance_core._documents import (AGENTS_DOCS_ROOT, CONSTITU
 from scripts.check_governance_core._inventory import RepositoryInventory, canonical_relative
 
 
-# README guidance must name this package's runnable module launcher; deriving the name
-# from the import identity keeps a second hardcoded package name out of the rule.
+# Derived from the import identity, so no second hardcoded package name exists.
 _LAUNCHER_REFERENCE = re.compile(rf"(?<![\w-])-m[ \t]+{re.escape(__package__)}(?!\w|\.\w)")
 # Narrow docs modes resolve the docs-policy owner without the foundation declaration (architecture record).
 DOCS_POLICY_PATH = AGENTS_DOCS_ROOT / "governance/documentation/documentation.md"
@@ -18,26 +17,21 @@ def _physical_lines(text: str) -> int:
     return text.count("\n") + int(bool(text) and not text.endswith("\n"))
 
 
-def _router(store: DocumentStore, path: Path) -> tuple[list[str], list[str]]:
-    document, read_error = store.markdown(path)
-    if document is None:
-        return [], [read_error or ""]
-    targets, errors = router_targets(document)
-    return targets, [f"{path}: {error}" for error in errors]
-
-
 def _tree_router_errors(store: DocumentStore, entries: tuple, root: Path) -> list[str]:
-    errors: list[str] = []
-    by_parent: dict[Path, list] = {}
+    errors = []
+    by_parent = {}
     for entry in entries:
         by_parent.setdefault(entry.path.parent, []).append(entry)
     for directory in [root, *(entry.path for entry in entries if entry.is_directory and root in entry.path.parents)]:
         router_name = router_filename(directory.name)
         router_path = directory / router_name
-        targets, route_errors = _router(store, router_path)
-        errors.extend(route_errors)
-        if route_errors and not router_path.is_file():
-            continue
+        document, read_error = store.markdown(router_path)
+        if document is None:
+            errors.append(read_error or "")
+            if not router_path.is_file():
+                continue
+        targets, route_errors = router_targets(document) if document else ([], [])
+        errors += [f"{router_path}: {error}" for error in route_errors]
         children = [entry for entry in by_parent.get(directory, ())
                     if entry.path.name != router_name and not entry.path.name.startswith(".")]
         contracts = {entry.path.name: {entry.path.name, f"{entry.path.name}/{router_filename(entry.path.name)}"}
@@ -61,7 +55,7 @@ def check_docs(
     store: DocumentStore,
     inventory: RepositoryInventory,
 ) -> tuple[list[str], list[str]]:
-    errors: list[str] = []
+    errors = []
     docs_root = repo_root / DOCS_ROOT
     if not docs_root.is_dir():
         return [f"Missing required docs directory: {docs_root}"], []
@@ -108,8 +102,8 @@ def _required_project_paths(policy: MarkdownDocument) -> tuple[tuple[str, ...], 
     section = policy.section("Required project-doc branches", level=2)
     if section is None:
         return (), ["Docs policy must declare exactly one Required project-doc branches section"]
-    branches: dict[str, str] = {}
-    errors: list[str] = []
+    branches = {}
+    errors = []
     for _number, line in section.operative_lines:
         if not line.strip():
             continue
@@ -137,7 +131,7 @@ def check_project_docs(
     store: DocumentStore,
     inventory: RepositoryInventory,
 ) -> list[str]:
-    errors: list[str] = []
+    errors = []
     docs_root = repo_root / DOCS_ROOT
     _markdown_files, markdown_error = inventory.files(docs_root, ".md")
     if markdown_error:

@@ -1,9 +1,10 @@
 """Governance Autoresearch: search X for recent discourse on each governance file's key concepts.
 
 Usage:
-  python3 governance_research.py <file_path>
-  python3 governance_research.py --list          # list all governance files
-  python3 governance_research.py --all           # research all files sequentially
+  python3 governance_research.py <file_path>  # research one file
+  python3 governance_research.py --list       # list all governance files
+  python3 governance_research.py --all        # research all files
+
 Reads X_BEARER_TOKEN through x_runtime.load_env (nearest .env upward from this directory).
 """
 
@@ -12,6 +13,7 @@ import os
 import re
 import stat
 import sys
+from datetime import datetime, timedelta, timezone
 from functools import lru_cache
 from pathlib import Path, PurePosixPath
 
@@ -23,7 +25,7 @@ for import_root in (X_BOOKMARKS_ROOT, REPO_ROOT):
         sys.path.insert(0, str(import_root))
 
 from x_runtime import (
-    UsageError, configure_logging, load_env, search_recent, tweet_text, write_json_stdout, write_stdout_line)
+    SEARCH_URL, UsageError, configure_logging, load_env, tweet_text, write_json_stdout, write_stdout_line, x_get)
 from scripts.check_governance_core import resolve_documents
 
 
@@ -54,12 +56,16 @@ def resolve_governance_path(filepath: str | os.PathLike[str]) -> tuple[str, Path
     """Accept only a canonical corpus member, re-validated against aliases on every call before reading."""
 
     value = os.fspath(filepath)
-    if value not in governance_file_set():  # corpus members are canonical repository-relative paths
-        raise UsageError(f"Governance path is not in the canonical document corpus: {value!r}")
+    relative = PurePosixPath(value)
+    if ("\\" in value or ":" in value or relative.is_absolute() or relative.as_posix() != value  # "" reads as "."
+            or any(part != part.rstrip(" .") for part in relative.parts)):
+        raise UsageError(f"Governance path must be a canonical repository-relative path: {value!r}")
+    if value not in governance_file_set():
+        raise UsageError(f"Governance path is not in the canonical document corpus: {value}")
     repo_root = current = REPO_ROOT.resolve()
     reparse_flag = getattr(stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0x400)
     try:
-        for part in PurePosixPath(value).parts:
+        for part in relative.parts:
             current /= part
             metadata = current.stat(follow_symlinks=False)
             if (current.is_symlink() or getattr(metadata, "st_file_attributes", 0) & reparse_flag
@@ -87,10 +93,20 @@ def extract_topics(filepath):
 
 
 def search_x(query, limit=30):
-    tweets, includes = search_recent(BEARER, f"{query} -is:retweet lang:en", days=7, limit=limit, fields=SEARCH_FIELDS, max_retries=1)
-    users = includes.get("users", {})
+    """One bounded request, as the research loop budgets X calls per topic."""
+
+    since = (datetime.now(timezone.utc) - timedelta(days=7)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    params = {"query": f"{query} -is:retweet lang:en", "max_results": str(max(10, min(limit, 100))), "start_time": since,
+              "sort_order": "relevancy", **SEARCH_FIELDS}
+    data = x_get(BEARER, SEARCH_URL, params, label="Search", max_retries=1,
+                 waiting="Search rate limited; waiting {delay} seconds before retry.", exhausted="Search rate limit persisted after bounded retry.",
+                 failed="Search failed ({status}): " + query.replace("{", "{{").replace("}", "}}") + " :: {summary}")
+    if "data" not in data:
+        logger.info("Search for %r returned no data.", query)
+        return []
+    users = {user["id"]: user for user in data.get("includes", {}).get("users", [])}
     results = []
-    for tweet in tweets:
+    for tweet in data["data"]:
         metrics = tweet.get("public_metrics", {})
         author = users.get(tweet.get("author_id"), {})
         results.append({
@@ -117,7 +133,7 @@ def research_file(filepath):
     logger.info("\n%s", "=" * 70)
     logger.info("RESEARCHING: %s", filepath)
     logger.info("  Lines: %s | Topics: %s", line_count, topics)
-    unique: dict[str, dict] = {}
+    unique = {}
     for topic in topics:
         logger.info('  Searching X: "%s"...', topic)
         results = search_x(topic, limit=20)
@@ -134,7 +150,7 @@ def research_file(filepath):
 def main():
     args = sys.argv[1:]
     if not args or args[0] in {"--help", "-h"}:
-        return write_stdout_line(__doc__.strip())
+        return write_stdout_line(__doc__.split("\n\n")[1])
     if args[0] == "--list":
         for governance_file in governance_files():
             topics = extract_topics(governance_file)

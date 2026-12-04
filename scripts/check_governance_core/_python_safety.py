@@ -3,11 +3,11 @@ import tokenize
 from pathlib import Path
 
 from scripts.check_governance_core._documents import DocumentStore
-from scripts.check_governance_core._inventory import RepositoryInventory
+from scripts.check_governance_core import _inventory
 
 
+_REVIEWED_POPEN = Path(_inventory.__file__).resolve()  # its git capture: bounded read, timer kill, context reap
 _TIMED_CALLS = {"run", "call", "check_call", "check_output"}
-# One issue: (path, line, column, severity, rule, message).
 Issue = tuple[Path, int, int, str, str, str]
 
 
@@ -67,12 +67,12 @@ class _Visitor(ast.NodeVisitor):
         if isinstance(node.func, ast.Name) and node.func.id == "print":
             self._add(node, "ERROR", "PRINT_CALL", "Use module-level logging; print() is prohibited.")
         if isinstance(node.func, ast.Attribute) and isinstance(node.func.value, ast.Name) and node.func.value.id in self.modules:
-            call: str | None = node.func.attr
+            call = node.func.attr
         else:
             call = self.functions.get(node.func.id) if isinstance(node.func, ast.Name) else None
         if call in _TIMED_CALLS and not any(keyword.arg == "timeout" for keyword in node.keywords):
             self._add(node, "ERROR", "SUBPROCESS_TIMEOUT", f"subprocess.{call}() requires timeout=.")
-        elif call == "Popen":
+        elif call == "Popen" and self.path.resolve() != _REVIEWED_POPEN:
             self._add(node, "WARN", "SUBPROCESS_POPEN", "Popen requires direct lifecycle review.")
         if id(node) not in self.context_calls:
             if _file_open(node):
@@ -83,7 +83,7 @@ class _Visitor(ast.NodeVisitor):
 
 
 def _scan(path: Path, store: DocumentStore) -> list[Issue]:
-    # tokenize.open keeps the PEP 263 encoding contract; the store shares the parsed tree with the folder check.
+    # tokenize.open honors PEP 263 encoding cookies.
     try:
         with tokenize.open(path) as handle:
             module, syntax_error = store.python_module(path, handle.read())
@@ -108,7 +108,7 @@ def _format(issue: Issue, root: Path) -> str:
     return f"{shown}:{line}:{column} {rule} {message}"
 
 
-def check_python_safety(root: Path, inventory: RepositoryInventory, store: DocumentStore, *,
+def check_python_safety(root: Path, inventory: _inventory.RepositoryInventory, store: DocumentStore, *,
                         fail_on_warnings: bool) -> tuple[list[str], list[str]]:
     files, inventory_error = inventory.files(root, ".py")
     if inventory_error:

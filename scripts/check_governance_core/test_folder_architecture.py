@@ -1,11 +1,10 @@
-import tempfile
 import unittest
 from pathlib import Path
 
 from scripts.check_governance_core._documents import DocumentStore
 from scripts.check_governance_core._folder_architecture import check_folder_architecture
 from scripts.check_governance_core._inventory import RepositoryInventory
-from scripts.check_governance_core._test_support import install_foundations, records, write
+from scripts.check_governance_core._test_support import install_foundations, records, temp_root, write
 
 
 ARCHITECTURE = "docs/project/architecture/architecture.md"
@@ -40,47 +39,45 @@ class FolderArchitectureTests(unittest.TestCase):
     def assertOneError(self, result: dict, expected: str) -> None:
         self.assertEqual("FAILED", result["status"], result)
         self.assertEqual(1, sum(expected in error for error in result["errors"]), (expected, result["errors"]))
-        self.assertFalse(any("unexpectedly" in error for error in result["errors"]), result)
+        self.assertNotIn("unexpectedly", "\n".join(result["errors"]), result)
 
-    def test_native_package_entry_is_required_below_declared_roots(self) -> None:
+    def test_native_package_entry_is_required_below_declared_roots(self):
         cases = {"scripts/reporting/helper.py": "missing its native public entrypoint: scripts/reporting/__init__.py",
             "scripts/group/sub/__init__.py": "missing its native public entrypoint: scripts/group/__init__.py",
             "scripts/tool.py": "inside a package below its declared source root: scripts/tool.py",
             "scripts/__init__.py": "must contain packages, not be one: scripts/__init__.py"}
         for relative, expected in cases.items():
-            with self.subTest(relative=relative), tempfile.TemporaryDirectory() as temp:
-                root = Path(temp)
+            with self.subTest(relative=relative), temp_root() as root:
                 _fixture(root)
                 write(root / relative, "VALUE = 1\n")
                 self.assertOneError(_folder_result(root), expected)
 
-    def test_example_and_invalid_markers_never_authorize(self) -> None:
+    def test_example_and_invalid_markers_never_authorize(self):
         marker = "<!-- governance-core-python-root: rogue -->\n"
         exception = "<!-- governance-core-python-package-exception: {} -->\n"
         cases = [(f"> {marker}", "rogue/bypass.py")]  # fenced and indented examples share markers() with foundations
         cases += [(value, "packaged-folder exception") for value in
                   (exception.format("elsewhere"), exception.format("scripts") * 2, exception.format(""))]
         for markers, expected in cases:
-            with self.subTest(markers=markers), tempfile.TemporaryDirectory() as temp:
-                root = Path(temp)
+            with self.subTest(markers=markers), temp_root() as root:
                 write(root / "rogue/bypass.py", "VALUE = 1\n")
                 errors, _warnings = _direct(root, ROOT + markers)
-                self.assertTrue(any(expected in error for error in errors), errors)
+                self.assertIn(expected, "\n".join(errors), errors)
 
-    def test_folder_architecture_uses_exact_owner_declared_python_roots(self) -> None:
-        with tempfile.TemporaryDirectory() as temp:
-            root = Path(temp)
+    def test_folder_architecture_uses_exact_owner_declared_python_roots(self):
+        with temp_root() as root:
             for relative in ("X-Bookmarks Import/fetch.py", "outside.py", "X-Bookmarks Import-copy/fetch.py"):
                 write(root / relative, "from scripts.example import _nothing\n")
             errors, warnings = _direct(root, ROOT + "<!-- governance-core-python-root: X-Bookmarks Import -->\n"
                                        "<!-- governance-core-python-package-exception: X-Bookmarks Import -->\n")
-        self.assertTrue(any("outside.py" in error for error in errors), errors)
-        self.assertTrue(any("X-Bookmarks Import-copy/fetch.py" in error for error in errors), errors)
-        self.assertFalse(any("X-Bookmarks Import/fetch.py" in error or "Deep import" in error for error in errors), errors)
+        self.assertIn("outside.py", "\n".join(errors), errors)
+        self.assertIn("X-Bookmarks Import-copy/fetch.py", "\n".join(errors), errors)
+        self.assertNotIn("X-Bookmarks Import/fetch.py", "\n".join(errors), errors)
+        self.assertNotIn("Deep import", "\n".join(errors), errors)
         self.assertEqual(1, sum("declared packaged-folder exception" in warning
                                 and warning.endswith(": X-Bookmarks Import") for warning in warnings), warnings)
 
-    def test_vendored_host_roots_resolve_against_each_record(self) -> None:
+    def test_vendored_host_roots_resolve_against_each_record(self):
         cases = {
             "declared": ("<!-- governance-core-python-root: app -->\n", True, None),
             "python_free_host": ("", False, None),
@@ -94,8 +91,7 @@ class FolderArchitectureTests(unittest.TestCase):
                                       "must not nest: 'vendor/.governance/scripts' is inside 'vendor'"),
         }
         for name, (markers, host_python, expected) in cases.items():
-            with self.subTest(name=name), tempfile.TemporaryDirectory() as temp:
-                repo = Path(temp)
+            with self.subTest(name=name), temp_root() as repo:
                 governance = repo / ("vendor/.governance" if name == "nested_across_records" else ".governance")
                 install_foundations(governance)
                 write(governance / ARCHITECTURE, ROOT)
@@ -110,7 +106,7 @@ class FolderArchitectureTests(unittest.TestCase):
                 else:
                     self.assertOneError(record, expected.format(host=repo / ARCHITECTURE, pack=governance / ARCHITECTURE))
 
-    def test_invalid_root_launcher_markers_fail_explicitly(self) -> None:
+    def test_invalid_root_launcher_markers_fail_explicitly(self):
         cases = {
             "declared": ("main.py", "outside the Python source roots declared in"),
             "nested": ("scripts/run.py", "must be a .py file directly in its root"),
@@ -120,8 +116,7 @@ class FolderArchitectureTests(unittest.TestCase):
             "malformed": ("", "malformed governance-core-root-launcher marker"),
         }
         for name, (value, expected) in cases.items():
-            with self.subTest(name=name), tempfile.TemporaryDirectory() as temp:
-                root = Path(temp)
+            with self.subTest(name=name), temp_root() as root:
                 _fixture(root, ROOT + f"<!-- governance-core-root-launcher: {value} -->\n")
                 write(root / "main.py", "import sys\n")
                 write(root / "run.bat", "@echo off\n")
@@ -133,7 +128,7 @@ class FolderArchitectureTests(unittest.TestCase):
                     self.assertEqual(1, sum("root launcher is a declared packaged-folder exception" in warning
                                             and warning.endswith(": main.py") for warning in result["warnings"]), result)
 
-    def test_interface_defects_fail_with_one_explicit_error_each(self) -> None:
+    def test_interface_defects_fail_with_one_explicit_error_each(self):
         init, main = "scripts/pkg/__init__.py", "scripts/pkg/__main__.py"
         run_import = "from scripts.pkg._impl import run\n"
         guarded = "if __name__ == \"__main__\":\n    raise SystemExit({}(sys.argv[1:]))\n"
@@ -155,31 +150,25 @@ class FolderArchitectureTests(unittest.TestCase):
             "deep_relative_parent": ("scripts/pkg/child/__init__.py", "__all__ = []\nfrom .._impl import run\n", "Deep import of private module"),
             "syntax_error": ("scripts/pkg/_broken.py", "def (\n", "cannot be parsed for packaged-folder witnesses"),
         }
-        with tempfile.TemporaryDirectory() as temp:
-            root = Path(temp)
+        def package(root: Path) -> None:
             _fixture(root, package=True)
             write(root / "scripts/pkg/_more.py", "from scripts.pkg import _impl\nfrom ._impl import run\nfrom . import _impl as again\n")
+        with temp_root() as root:
+            package(root)
             for launcher in (LAUNCHER, "from scripts.pkg import main\nimport sys\nif __name__ == \"__main__\":\n    sys.exit(main(sys.argv[1:]))\n",
                              "\"\"\"Launcher.\"\"\"\nfrom . import main\nif __name__ == \"__main__\":\n    main([])\n"):
                 write(root / main, launcher)
                 baseline = _folder_result(root)
                 self.assertEqual(("PASSED", []), (baseline["status"], baseline["warnings"]), baseline)
-            for name, (relative, body, expected) in cases.items():
-                with self.subTest(name=name):
-                    original = (root / relative).read_bytes() if (root / relative).exists() else None
-                    write(root / relative, body)
-                    result = _folder_result(root)
-                    if original is None:
-                        (root / relative).unlink()
-                    else:
-                        write(root / relative, original)
-                    self.assertOneError(result, expected)
-            self.assertEqual("PASSED", _folder_result(root)["status"])
+        for name, (relative, body, expected) in cases.items():
+            with self.subTest(name=name), temp_root() as root:
+                package(root)
+                write(root / relative, body)
+                self.assertOneError(_folder_result(root), expected)
 
-    def test_owner_declared_size_value_controls_warning_without_a_checker_default(self) -> None:
+    def test_owner_declared_size_value_controls_warning_without_a_checker_default(self):
         declaration = "code_decomposition_review_lines: {}"
-        with tempfile.TemporaryDirectory() as temp:
-            root = Path(temp)
+        with temp_root() as root:
             policy = _fixture(root)
             write(root / "scripts/example/_sized.py", "VALUE = 1\n" * 7)
             live = policy.read_text(encoding="utf-8")

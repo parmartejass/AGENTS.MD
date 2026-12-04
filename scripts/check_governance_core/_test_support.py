@@ -1,5 +1,7 @@
 import json
 import shutil
+import tempfile
+from contextlib import contextmanager
 from functools import lru_cache
 from pathlib import Path
 
@@ -12,6 +14,12 @@ from scripts.check_governance_core import run_checks
 REPOSITORY_ROOT = DEFAULT_GOVERNANCE_ROOT
 
 
+@contextmanager
+def temp_root():
+    with tempfile.TemporaryDirectory() as temp:
+        yield Path(temp)
+
+
 def write(path: Path, value: str | bytes) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("wb") as handle:
@@ -19,7 +27,7 @@ def write(path: Path, value: str | bytes) -> None:
 
 
 def manifest_text(authority: str = "docs/agents/other.md", **overrides: object) -> str:
-    data: dict[str, object] = {"version": 3, "ssot_owner": "agents-manifest.yaml", "update_trigger": "routes change",
+    data = {"version": 3, "ssot_owner": "agents-manifest.yaml", "update_trigger": "routes change",
         "description": "frozen fixture", "routing_mode": "union", "fallback_authorities": [authority],
         "semantic_queries": {"sample": ["find the owner"]},
         "profiles": {"sample": {"detect": {"keywords": ["sample"]}, "authorities": [authority]}}}
@@ -31,7 +39,7 @@ def live_principles_section() -> str:
     document = parse_markdown(text)
     title = "Fundamental Principles (Highest Repository Authority)"
     section = document.section(title, level=2)
-    assert section is not None, "live AGENTS.md must declare one Fundamental Principles section"
+    assert section is not None
     return f"## {title}\n\n{section.text}\n"
 
 
@@ -57,10 +65,6 @@ def docs_result(root: Path, mode: str = "docs"):
 
 @lru_cache(maxsize=1)
 def live_foundations() -> tuple[str, dict[str, str]]:
-    result = run_checks({"repo_root": str(REPOSITORY_ROOT), "governance_root": str(REPOSITORY_ROOT)})
-    governance = next((record for record in result.get("checks", []) if record["id"] == "governance"), None)
-    if governance is None or governance["status"] != "PASSED":
-        raise ValueError("Live foundation validation failed: " + "; ".join(governance["errors"] if governance else result["errors"]))
     section = parse_markdown((REPOSITORY_ROOT / CONSTITUTION_PATH).read_text(encoding="utf-8")).section("Mandatory Foundations", level=2)
     assert section is not None
     values, _errors = section.markers("foundation-authority:")

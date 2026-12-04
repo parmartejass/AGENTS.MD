@@ -36,13 +36,16 @@ class _Handler(BaseHTTPRequestHandler):
 
     def do_GET(self) -> None:
         query = {key: values[0] for key, values in parse_qs(urlparse(self.path).query).items()}
-        failure = (query.get("error_description") or query["error"] if query.get("error") else
-                   "OAuth callback state mismatch." if query.get("state") != _Handler.expected_state else
-                   "OAuth callback did not include an authorization code." if not query.get("code") else None)
+        error = query.get("error_description") or query.get("error")
+        failure = (("OAuth callback returned error: {}", error, error) if query.get("error") else
+                   ("Rejected OAuth callback because state validation failed.", "OAuth callback state mismatch.", "invalid state")
+                   if query.get("state") != _Handler.expected_state else
+                   ("Rejected OAuth callback because code was missing.", "OAuth callback did not include an authorization code.",
+                    "missing code") if not query.get("code") else None)
         if failure:
-            _Handler.error_message = failure
-            logger.warning("Rejected OAuth callback: %s", failure)
-            return self._write_html(400, f"<h2>Error: {html.escape(failure)}</h2>")
+            log, _Handler.error_message, shown = failure
+            logger.warning(log.format(_Handler.error_message))
+            return self._write_html(400, f"<h2>Error: {html.escape(shown)}</h2>")
         _Handler.code = query["code"]
         self._write_html(200, "<h2>Done! You can close this tab.</h2>")
 
@@ -101,8 +104,6 @@ def _do_pkce_auth(config: AuthConfig) -> dict:
 
 
 def _token_request(config: AuthConfig, form: dict[str, str]) -> dict | None:
-    """Exchange a code (must succeed) or refresh a token (may fail), persisting the new token."""
-
     refreshing = form["grant_type"] == "refresh_token"
     credentials = base64.b64encode(f"{config.client_id}:{config.client_secret}".encode()).decode()
     response = request_json("POST", TOKEN_URL, headers={"Authorization": f"Basic {credentials}"},

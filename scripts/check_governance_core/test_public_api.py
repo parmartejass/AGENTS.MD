@@ -1,22 +1,18 @@
 import re
-import tempfile
 import unittest
-from pathlib import Path
 from unittest.mock import patch
 
 from scripts.check_governance_core import resolve_documents, run_checks
-from scripts.check_governance_core._test_support import (REPOSITORY_ROOT, governance_fixture, live_principles_section, manifest_text,
-    records, write)
+from scripts.check_governance_core._test_support import (REPOSITORY_ROOT, governance_fixture, live_principles_section,
+    manifest_text, records, temp_root, write)
 
 
 class PublicApiContractTests(unittest.TestCase):
-    def test_principles_structure_reports_failures_through_governance_only(self) -> None:
+    def test_principles_structure_reports_failures_through_governance_only(self):
         source = live_principles_section()
         block = re.search(r"(?ms)^<!-- fundamental-principles:start -->\n.*?^<!-- fundamental-principles:end -->$", source)
-        assert block is not None
         entries = re.findall(r"(?m)^### FP-[0-9]{2}$", block.group(0))
         declaration = re.search(r"`### FP-([0-9]{2})` through `### FP-([0-9]{2})`", source)
-        assert declaration is not None
         owner_range = source[:source.rindex(entries[-1])] + "<!-- fundamental-principles:end -->\n"
         owner_range = re.sub(r"(?m)^MUST .+$", "MUST retain this synthetic structural witness.", owner_range.replace(
             declaration.group(0), f"`### FP-{declaration.group(1)}` through `{entries[-2]}`"))
@@ -33,8 +29,7 @@ class PublicApiContractTests(unittest.TestCase):
                 f"`### FP-{declaration.group(2)}` through `### FP-{declaration.group(1)}`"),
         }
         for name, value in cases.items():
-            with self.subTest(name=name), tempfile.TemporaryDirectory() as temp:
-                root = Path(temp)
+            with self.subTest(name=name), temp_root() as root:
                 governance_fixture(root)
                 agents = root / "AGENTS.md"
                 write(agents, agents.read_text(encoding="utf-8").replace(source, value))
@@ -45,7 +40,7 @@ class PublicApiContractTests(unittest.TestCase):
                 self.assertEqual(valid, not any("Fundamental Principles" in error for error in record["errors"]), record)
                 self.assertEqual(["AGENTS.md", "Orchestration.md"], resolve_documents(request)["documents"])
 
-    def test_public_failure_envelopes_preserve_status_diagnostics_and_order(self) -> None:
+    def test_public_failure_envelopes_preserve_status_diagnostics_and_order(self):
         root_cases = (({"repo_root": 42}, "repo_root must be a path string, Path, or null"),
             ({"governance_root": " "}, "governance_root must not be empty when provided"))
         for function, provider, internal_label in ((run_checks, "execute", "governance-check failure"),
@@ -77,7 +72,7 @@ class PublicApiContractTests(unittest.TestCase):
         self.assertEqual(expected, result)
         self.assertEqual(list(expected), list(result))
 
-    def test_handler_exception_preserves_work_universe(self) -> None:
+    def test_handler_exception_preserves_work_universe(self):
         root = REPOSITORY_ROOT
         with patch("scripts.check_governance_core._engine.validate_manifest", side_effect=RuntimeError("boom")):
             result = run_checks({"repo_root": str(root), "governance_root": str(root)})
@@ -86,13 +81,12 @@ class PublicApiContractTests(unittest.TestCase):
         self.assertEqual(sorted(result["planned"]), sorted([*result["executed"], *result["skipped"], *result["failed"]]))
         self.assertIn("manifest", result["failed"])
 
-    def test_manifest_syntax_and_metadata_fail_explicitly(self) -> None:
+    def test_manifest_syntax_and_metadata_fail_explicitly(self):
         cases = (manifest_text().replace('"routes change"', '"routes change" trailing'),
                  manifest_text().replace('"version": 3,', '"version": 3, "version": 3,'),
                  manifest_text(description={}), manifest_text(semantic_queries={"sample": [""]}))
         for manifest in cases:
-            with self.subTest(manifest=manifest[:60]), tempfile.TemporaryDirectory() as temp:
-                root = Path(temp)
+            with self.subTest(manifest=manifest[:60]), temp_root() as root:
                 governance_fixture(root, manifest)
                 record = records(root)["manifest"]
                 self.assertEqual("FAILED", record["status"], record)

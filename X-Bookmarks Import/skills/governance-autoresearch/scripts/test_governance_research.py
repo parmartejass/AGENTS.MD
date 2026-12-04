@@ -45,31 +45,31 @@ class AutoresearchConsumerTests(unittest.TestCase):
                 stack.enter_context(patch.object(self.consumer, name, **value))
             yield root, corpus
 
-    def test_single_file_input_must_be_canonical_corpus_member(self) -> None:
+    def test_single_file_input_must_be_canonical_corpus_member(self):
         with self.corpus() as (root, _corpus):
             for value in (str(root.parent / "outside-governance.md"), "../owned.md", "docs/agents/orphan.md"):
                 with self.subTest(value=value), self.assertRaises(self.consumer.UsageError):
                     self.consumer.extract_topics(value)
 
-    def test_valid_corpus_member_is_read_and_reported_canonically(self) -> None:
+    def test_valid_corpus_member_is_read_and_reported_canonically(self):
         with self.corpus("# Owned Governance Topic\n", search_x={"return_value": []}):
             result = self.consumer.research_file(OWNED)
         self.assertEqual(OWNED, result["file"])
         self.assertEqual(["Owned Governance Topic"], result["topics_searched"])
 
-    def test_membership_index_is_built_once(self) -> None:
+    def test_membership_index_is_built_once(self):
         with self.corpus() as (_root, corpus):
             self.consumer.resolve_governance_path(OWNED)
             self.consumer.resolve_governance_path(OWNED)
         self.assertEqual(1, corpus.call_count)
 
-    def test_research_item_is_resolved_once(self) -> None:
+    def test_research_item_is_resolved_once(self):
         resolver = {"wraps": self.consumer.resolve_governance_path}
         with self.corpus(search_x={"return_value": []}, resolve_governance_path=resolver):
             self.consumer.research_file(OWNED)
             self.assertEqual(1, self.consumer.resolve_governance_path.call_count)
 
-    def test_list_reports_full_loop_search_bound_from_corpus_and_topic_owner(self) -> None:
+    def test_list_reports_full_loop_search_bound_from_corpus_and_topic_owner(self):
         consumer = self.consumer
         with (patch.object(consumer, "governance_files", return_value=("AGENTS.md", OWNED)),
             patch.object(consumer, "extract_topics", return_value=[]),
@@ -80,7 +80,7 @@ class AutoresearchConsumerTests(unittest.TestCase):
             f"maximum_full_loop_searches={2 * consumer.MAX_TOPICS_PER_FILE}", writer.call_args_list[-1].args[0])
 
     @unittest.skipUnless(os.name == "nt", "Windows junction regression")
-    def test_cached_corpus_member_is_revalidated_before_read(self) -> None:
+    def test_cached_corpus_member_is_revalidated_before_read(self):
         with tempfile.TemporaryDirectory() as temp:
             workspace = Path(temp)
             root, outside = workspace / "repo", workspace / "outside"
